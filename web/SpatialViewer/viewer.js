@@ -4495,8 +4495,8 @@
       ? `${selTxt}, lit in every view` + (U.uxy && U.selEmb < U.selN
         ? ` (${U.selEmb.toLocaleString()} of them are in the UMAP; the others ${prot ? "are low signal (rims, gaps)" : "have too few counts"}).` : ".")
       : U.pick !== null || ctLit ? `${selTxt} in every view.`
-      : noEmb ? `Draw a box or a loop around ${W.bins} on the slide to select them.`
-      : `Draw a box or a loop around dots, on the tissue or the UMAP, to light the same ${W.bins} in both.`;
+      : noEmb ? `Highlight only: nothing is recalculated. Draw a box or a loop around ${W.bins} on the slide to light them up.`
+      : `Highlight only: nothing is recalculated. Draw a box or a loop around dots on the tissue or the UMAP, and the same ${W.bins} light up in the other view.`;
     $("selChip").hidden = !has && !lpTxt;
     $("selChipTxt").textContent = selTxt || lpTxt;
   }
