@@ -121,6 +121,12 @@ GNU Affero General Public License as published by the Free Software Foundation, 
 version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
 Copyright (C) 2026 Washington University.
 
+The Prepare tab (`web/SpatialViewer/prepare/`, from the browser-tiler project, also AGPL-3.0)
+includes third-party code under its own licences: h5wasm (NIST notice; HDF5 BSD-style licence),
+hyparquet (MIT), fzstd (MIT) and OpenJPEG built by cornerstonejs (MIT and BSD 2-clause). Each
+licence file is next to the code in `web/SpatialViewer/prepare/src/vendor/`; the list is
+[NOTICES.md](web/SpatialViewer/prepare/src/vendor/NOTICES.md).
+
 In short: you may use, change and share SODA, including for commercial work. If you share
 a changed version, or run a changed version as a website that other people use, you must
 make your changed source code available under the same licence. The licence covers SODA's

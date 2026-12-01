@@ -1,0 +1,13 @@
+src/tiff/codecs/jpeg.js
+=======================
+The JPEG decoder in src/tiff/codecs/jpeg.js was written for this project. Its integer IDCT
+(jpeg_idct_islow), "fancy" chroma upsampling (h2v1 / h2v2 / h1v2) and YCbCr->RGB fixed-point
+tables follow the arithmetic of the Independent JPEG Group's libjpeg (jidctint.c, jdsample.c,
+jdcolor.c) as also used by libjpeg-turbo, so that decoded pixels equal what tifffile/imagecodecs
+(libjpeg-turbo) return.
+
+This software is based in part on the work of the Independent JPEG Group.
+
+The IJG license (README, "LEGAL ISSUES") permits use of the software and derived works for any
+purpose, without fee, provided that this acknowledgement is kept and that any modifications are
+documented (the code above is a re-implementation in JavaScript, not a copy of the C sources).

@@ -1,0 +1,14 @@
+/* The Prepare tab (preparetab.js): the preparer's frame covers the top bar and the map while the tab is on show; the
+   viewer underneath keeps its size, so nothing in it moves or redraws. */
+.prepare-host { display: none; }
+.app.tabbed .prepare-host:not([hidden]) { display: block; grid-column: 2; grid-row: 1 / 3; position: relative; z-index: 20;
+  min-width: 0; min-height: 0; background: var(--bg); border-left: 0; }
+.prepare-host iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); color-scheme: dark; }
+
+/* the section beside it */
+#panelPrepare p { margin: 0 0 10px; font-size: 12px; line-height: 1.5; color: #c5cbd6; }
+#panelPrepare a { color: var(--accent); }
+#panelPrepare .prep-note { padding: 7px 9px; border-radius: 5px; background: var(--panel2); border-left: 2px solid var(--accent); }
+#panelPrepare .prep-note.warn { border-left-color: #ffb44d; color: #ffd9a0; }
+#panelPrepare .prep-state { margin: 0 0 10px; padding: 7px 9px; border-radius: 5px; background: #1f3550; font-size: 12px; line-height: 1.5; }
+#panelPrepare .prep-state.warn { background: #3a2226; color: #ffb3b3; }

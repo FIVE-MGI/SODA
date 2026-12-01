@@ -9,7 +9,8 @@
 //   examplesUrl  a SODA page with public example datasets, shown when nothing is connected
 //
 // showNoData(): the calm "No data connected yet" panel that viewer.js asks for when it has nothing
-// to open (instead of an error). It returns true when it drew the panel.
+// to open (instead of an error). It returns true when it drew the panel. Its "Prepare your own data" button opens
+// the Prepare tab (preparetab.js), which hides the panel while it is on show.
 window.SodaSite = {
   data: "",
   helpUrl: "https://github.com/FIVE-MGI/SODA/blob/main/docs/SHARE_YOUR_DATA.md",
@@ -28,7 +29,9 @@ window.SodaSite = {
       .soda-nodata p { font-size: 14px; color: var(--muted, #8b93a3); margin: 0 0 22px; }
       .soda-nodata a { display: block; margin: 10px auto 0; padding: 9px 14px; max-width: 22em; border-radius: 8px;
         border: 1px solid var(--line, #2a3242); color: var(--accent, #4da3ff); text-decoration: none; font-size: 14px; }
-      .soda-nodata a:hover, .soda-nodata a:focus-visible { border-color: var(--accent, #4da3ff); }`;
+      .soda-nodata a:hover, .soda-nodata a:focus-visible { border-color: var(--accent, #4da3ff); }
+      .soda-nodata button.prep { display: block; width: 100%; max-width: 22em; margin: 10px auto 0; padding: 9px 14px; border-radius: 8px;
+        border: 1px solid var(--accent, #4da3ff); background: #1f3550; color: var(--text, #e6e9ef); font: inherit; font-size: 14px; cursor: pointer; }`;
     document.head.appendChild(css);
     const el = (tag, props, text) => { const e = document.createElement(tag); Object.assign(e, props || {}); if (text) e.textContent = text; return e; };
     const link = (href, text) => el("a", { href, target: "_blank", rel: "noopener" }, text);
@@ -41,6 +44,12 @@ window.SodaSite = {
       el("p", {}, "This SODA site is ready, but no data folder has been connected to it yet."),
       link(this.helpUrl, "How to connect your data (for the person who runs this site)"),
       link(this.examplesUrl, "See SODA with example data"));
+    // the Prepare tab (preparetab.js): turn your own files into a dataset, in this browser
+    if (window.SodaPrepare && typeof window.SodaPrepare.open === "function") {
+      const prep = el("button", { type: "button", className: "prep" }, "Prepare your own data in this browser");
+      prep.onclick = () => window.SodaPrepare.open();
+      card.append(prep);
+    }
     box.append(card);
     document.body.appendChild(box);
     return true;

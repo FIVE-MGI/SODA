@@ -115,13 +115,22 @@
     drop.innerHTML = `<div>Drop to load your own results<small>CSV or TSV, also .gz · read in this browser, not uploaded</small></div>`;
     document.body.appendChild(drop);
     const files = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"));
+    // the Prepare tab is on show (preparetab.js): data files are dropped on the preparer, never loaded here; a file
+    // let go beside it is refused (opening it in this browser tab would end a preparation that is running)
+    const preparing = () => { const a = document.querySelector(".app"); return !!a && a.classList.contains("preparing"); };
     let depth = 0;
-    document.addEventListener("dragenter", (e) => { if (!files(e)) return; depth++; drop.hidden = false; });
-    document.addEventListener("dragover", (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; drop.hidden = false; });
+    document.addEventListener("dragenter", (e) => { if (!files(e) || preparing()) return; depth++; drop.hidden = false; });
+    document.addEventListener("dragover", (e) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      if (preparing()) { e.dataTransfer.dropEffect = "none"; return; }
+      e.dataTransfer.dropEffect = "copy"; drop.hidden = false;
+    });
     document.addEventListener("dragleave", (e) => { if (!files(e)) return; depth = Math.max(0, depth - 1); if (!depth) drop.hidden = true; });
     document.addEventListener("drop", (e) => {
       if (!files(e)) return;
       e.preventDefault(); depth = 0; drop.hidden = true;
+      if (preparing()) return;
       const f = e.dataTransfer.files && e.dataTransfer.files[0];
       if (f) loadFile(f, true);
     });

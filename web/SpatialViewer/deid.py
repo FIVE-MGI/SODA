@@ -49,7 +49,7 @@ _ID = re.compile(r"(?<![A-Za-z0-9])(INT|TFI|UTD|IO|NM|T|I)[-_ ]?(\d{2,4})([A-Za-
 # continuation right after an ID: "_9912", " / 9912", "-5"
 _CONT = re.compile(r"^([\s/_,&+]*|-)(\d{1,4})(?![0-9A-Za-z])")
 
-# Gene symbols that look like an ID. The mouse MHC class Ib genes are named H2-T3 ... H2-T24,
+# Gene symbols that look like an ID. The mouse MHC class Ib genes are named H2-T3 ... H2-T24,  (deid:ok)
 # and the letter T plus digits after the hyphen is exactly the ID shape. A match directly after
 # "H2-" is the gene, not a sample: it is neither replaced nor reported. (Seen with the GeoMx
 # mouse whole-transcriptome panel, whose genes.json would otherwise fail `deid.py check`.)
@@ -222,6 +222,21 @@ def _gz_text_hits(q: Path) -> list[int] | None:
         return None
 
 
+def _generated_dirs(items) -> set:
+    """Folders made by browser-tiler's sync script (SODA's prepare/, marked by a SOURCE.json with
+    "from": "browser-tiler"). They hold only program code and libraries, never data, and their number
+    type names read as sample IDs, so the check skips them."""
+    out = set()
+    for q in items:
+        if q.name == "SOURCE.json":
+            try:
+                if json.loads(q.read_text(encoding="utf-8")).get("from") == "browser-tiler":
+                    out.add(q.parent)
+            except (OSError, ValueError):
+                pass
+    return out
+
+
 def check_paths(paths) -> list[str]:
     """Scan file/folder NAMES and text-file CONTENTS for sample IDs, including gzip text files
     (ids.txt.gz). For a .gz file only the file and line numbers are reported, never the ID itself:
@@ -229,6 +244,9 @@ def check_paths(paths) -> list[str]:
     problems = []
     for p in map(Path, paths):
         items = [p] if p.is_file() else [q for q in p.rglob("*") if not (set(q.parts) & _SKIP_DIRS)]
+        gen = _generated_dirs(items)
+        if gen:
+            items = [q for q in items if not any(g == q or g in q.parents for g in gen)]
         for q in items:
             for i in find_ids(q.name):
                 problems.append(f"name    {q}  ->  {i}")

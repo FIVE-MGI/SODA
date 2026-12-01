@@ -4,6 +4,18 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
 
 ## Unreleased
 
+### Added
+
+- **Prepare tab** (fourth tab, after Share): prepares your own data in the browser, with no
+  install and nothing uploaded. Pick the files or the folder your instrument wrote, check what
+  was found, choose where to save, Start. It writes the same files as `prepare.py` and
+  `prepare.py export` (every format SODA reads), opens over the map, and keeps running while you
+  look at the other tabs. It is there before any dataset is open too: the "No data connected yet"
+  panel has a button for it. Google Chrome or Microsoft Edge on a computer save into a folder;
+  Firefox and Safari save one .zip file; on a phone the tab says it needs a computer. Its code is
+  in `web/SpatialViewer/prepare/`, copied from the browser-tiler project (do not edit it there).
+  How: [PREPARING_DATA.md](docs/PREPARING_DATA.md#prepare-in-the-browser-the-prepare-tab).
+
 ### Changed
 
 - Every sidebar section starts closed. What you open or close is remembered in your browser, as

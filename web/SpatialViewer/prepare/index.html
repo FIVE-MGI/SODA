@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Scripts only from this site; 'wasm-unsafe-eval' lets the HDF5 / JPEG 2000 readers (WebAssembly) start.
+     Nothing is fetched from anywhere else: the files are read from this computer. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<title>Browser Tiler - get your data ready for SODA</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1 id="title">Browser Tiler</h1>
+    <p class="lead" id="lead">Get spatial data ready for SODA: microscope images, Visium, Xenium, MERSCOPE, CosMx, Stereo-seq,
+      GeoMx, single-cell RNA-seq, AnnData, OME-Zarr and SpatialData. Everything happens in this browser tab.
+      <strong>Your files never leave this computer.</strong></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <p id="unsupported" class="banner bad" role="alert" hidden>
+    This browser is too old for this page. Please use the latest Google Chrome or Microsoft Edge.
+  </p>
+  <noscript><p class="banner bad">This page needs JavaScript. Please use the latest Google Chrome or Microsoft Edge.</p></noscript>
+  <script nomodule>document.getElementById('unsupported').hidden = false;</script>
+  <p id="browser-note" class="banner warn" hidden></p>
+
+  <div id="app">
+    <!-- 1. choose -->
+    <section class="card" aria-labelledby="h-choose">
+      <h2 id="h-choose"><span class="num">1</span> Choose your data</h2>
+      <div id="drop" class="drop" tabindex="0" role="button" aria-describedby="drop-help">
+        <p class="drop-big">Drop your files or your data folder here</p>
+        <p id="drop-help" class="muted">For example the Space Ranger <code>outs</code> folder, a Xenium output folder, an image file
+          (.tif, .ome.tif, .qptiff), an .h5ad file, a .zarr folder, or a .zip / .tar.gz of any of these.</p>
+        <div class="row center">
+          <button type="button" id="pick-file" class="btn">Choose files...</button>
+          <button type="button" id="pick-folder" class="btn">Choose a folder...</button>
+        </div>
+      </div>
+      <input type="file" id="in-file" multiple hidden>
+      <input type="file" id="in-folder" webkitdirectory multiple hidden>
+      <input type="file" id="in-more" multiple hidden>
+      <p id="inspect-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- 2. found -->
+    <section id="found" class="card" aria-labelledby="h-found" hidden>
+      <h2 id="h-found"><span class="num">2</span> What we found</h2>
+      <p id="verdict" class="verdict"></p>
+      <div id="cands"></div>
+      <div id="cand-detail"></div>
+      <dl class="facts" id="facts"></dl>
+      <div id="channels-wrap" hidden>
+        <h3>Channels</h3>
+        <ol id="channels" class="chan-list"></ol>
+      </div>
+      <p id="spill-note" class="banner warn" hidden></p>
+      <ul id="warnings" class="warn-list"></ul>
+      <details id="not-right" class="more">
+        <summary>Not right? Add files or say what it is</summary>
+        <div class="row">
+          <button type="button" id="add-more" class="btn">Add more files...</button>
+          <span class="muted small">for example a missing image or annotation sheet</span>
+        </div>
+        <div class="row">
+          <label for="kind-pick">This data is:</label>
+          <select id="kind-pick"></select>
+          <button type="button" id="kind-go" class="btn">Look again</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- 3. settings -->
+    <section id="options" class="card" aria-labelledby="h-options" hidden>
+      <h2 id="h-options"><span class="num">3</span> Settings</h2>
+      <p class="muted small">The usual settings are filled in. You can just go on.</p>
+      <div id="opt-basic" class="grid"></div>
+      <details id="opt-more-wrap" class="more">
+        <summary>More options</summary>
+        <div id="opt-more" class="grid"></div>
+      </details>
+      <p id="opt-error" class="banner bad" role="alert" hidden></p>
+      <p id="estimate" class="estimate"></p>
+    </section>
+
+    <!-- 4. save -->
+    <section id="save" class="card" aria-labelledby="h-save" hidden>
+      <h2 id="h-save"><span class="num">4</span> Where to save</h2>
+      <fieldset>
+        <legend class="sr-only">Where to save the result</legend>
+        <label class="radio" id="out-folder-label"><input type="radio" name="out" value="folder"> <strong>A folder on this computer</strong>
+          <span class="muted">(recommended; you will be asked to pick where. If you stop, you can start again with the same folder and it carries on.)</span></label>
+        <label class="radio"><input type="radio" name="out" value="zip"> <strong>One .zip file</strong>
+          <span class="muted" id="zip-note">(for browsers that cannot write to a folder; unzip it afterwards)</span></label>
+      </fieldset>
+      <label class="check" id="collection-label"><input type="checkbox" id="o-collection">
+        Also add it to the list of datasets in that folder (<code>datasets.json</code>), so one SODA link opens all of them</label>
+      <p id="space-note" class="muted small"></p>
+      <p id="speed-tip" class="muted small">Tip: it runs much faster when your data and the folder you save to are on a drive inside this computer,
+        not a network drive (a Stereo-seq chip: about 4 to 6 minutes on a local drive, about 25 minutes with the files on a network share).</p>
+      <div class="row">
+        <button type="button" id="start" class="btn primary">Start</button>
+        <span id="start-note" class="muted"></span>
+      </div>
+    </section>
+
+    <!-- progress -->
+    <section id="run" class="card" aria-labelledby="h-run" hidden>
+      <h2 id="h-run" tabindex="-1">Working...</h2>
+      <p id="phase" class="status" role="status" aria-live="polite"></p>
+      <div id="all-row" class="bar-row">
+        <label for="bar-all" class="bar-label">Everything</label>
+        <progress id="bar-all" max="100" value="0"></progress>
+        <span id="pct-all" class="pct">0%</span>
+      </div>
+      <ol id="steps" class="steps"></ol>
+      <p id="stats-line" class="muted"></p>
+      <div id="chan-bars" class="chan-bars"></div>
+      <p class="muted small" id="keep-open">Keep this tab open. It is fine to use other programs meanwhile.</p>
+      <div class="row"><button type="button" id="cancel" class="btn">Cancel</button></div>
+    </section>
+
+    <!-- error -->
+    <section id="error" class="card errorcard" role="alert" hidden>
+      <h2 id="error-title">Something went wrong</h2>
+      <p id="error-msg"></p>
+      <p id="error-help" class="muted"></p>
+      <details id="error-more" class="more" hidden><summary>Details for the developers</summary><pre id="error-stack"></pre></details>
+      <div class="row"><button type="button" id="error-back" class="btn">Back to settings</button></div>
+    </section>
+
+    <!-- done -->
+    <section id="done" class="card okcard" aria-labelledby="h-done" hidden>
+      <h2 id="h-done" tabindex="-1">All done</h2>
+      <p id="done-summary"></p>
+      <p id="done-skipped" class="muted" hidden></p>
+      <div id="done-zip" hidden>
+        <a id="zip-link" class="btn primary" href="#" download>Download the .zip file</a>
+        <p class="muted small">Unzip it. You get a folder named after your dataset.</p>
+      </div>
+      <h3>What to do next</h3>
+      <ol class="next">
+        <li>Upload the folder you saved to (it holds <strong id="next-id">dataset</strong>) to your cloud storage or any web host
+          that serves plain files: the whole folder, not only what is inside it.
+          How: <a id="doc-upload" href="https://github.com/FIVE-MGI/SODA/blob/main/docs/SHARE_YOUR_DATA.md#step-3-upload-the-export-folder" target="_blank" rel="noopener">Share your data, steps 2 to 4</a>.</li>
+        <li>Open it in SODA: add this ending to SODA's web address: <code id="next-link">?data=&lt;web address of that folder&gt;&amp;ds=dataset</code>
+          (or name the folder in your site's config.js: <a id="doc-connect" href="https://github.com/FIVE-MGI/SODA/blob/main/docs/SHARE_YOUR_DATA.md#step-7-connect-your-data" target="_blank" rel="noopener">step 7</a>).</li>
+        <li class="muted">Only for you, nothing uploaded: open it on this computer as in
+          <a id="doc-local" href="https://github.com/FIVE-MGI/SODA/blob/main/docs/HOSTING.md#a-on-your-own-computer" target="_blank" rel="noopener">Hosting, part A</a>.</li>
+      </ol>
+      <p id="done-catalog" class="muted small" hidden></p>
+      <div id="quick" hidden>
+        <h3>Quick look</h3>
+        <p class="muted small">The smallest tile of each channel, in its own colour. If these look like your image, it worked.</p>
+        <div id="previews" class="previews"></div>
+      </div>
+      <div class="row"><button type="button" id="again" class="btn">Do another dataset</button></div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap foot muted small" id="foot">
+  <span id="foot-text">Browser Tiler runs offline once loaded. No data is sent anywhere. It writes the same files as SODA's own
+  <code>prepare.py</code>.</span>
+  <span id="engine-note"></span>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

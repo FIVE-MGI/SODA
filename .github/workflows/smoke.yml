@@ -154,6 +154,10 @@ jobs:
         if: success() || failure()
         run: node tests/drawregion_test.js
 
+      - name: prepare_browser_test.js (the Prepare tab and its in-browser preparation)
+        if: success() || failure()
+        run: node tests/prepare_browser_test.js --browsers chromium,webkit --shots "$RUNNER_TEMP/shots/prepare"
+
       - name: diag_test.js and viewlink_test.js
         if: success() || failure()
         run: |

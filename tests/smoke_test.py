@@ -837,8 +837,9 @@ def check_layout(c: Checker):
     dup = sorted({i for i in ids if ids.count(i) > 1})
     c.ok(not dup, f"index.html: an id is used twice: {dup}")
     by_id = {a["id"]: (tag, a) for tag, a in t.tags if a.get("id")}
-    tabs = {"view": "tabView", "analyze": "tabAnalyze", "share": "tabShare"}
-    c.ok("tabClusters" not in by_id and "tabSave" not in by_id, "index.html: three tabs (Clusters joined Analyze, Save became Share in 0.10.0)")
+    tabs = {"view": "tabView", "analyze": "tabAnalyze", "share": "tabShare", "prepare": "tabPrepare"}
+    c.ok("tabClusters" not in by_id and "tabSave" not in by_id,
+         "index.html: View, Analyze, Share and Prepare (Clusters joined Analyze, Save became Share in 0.10.0)")
     c.ok(by_id.get("tabList", ("", {}))[1].get("role") == "tablist" and "tabRail" in by_id and "topBar" in by_id,
          "index.html: the tab rail (#tabRail, #tabList role=tablist) and the top bar (#topBar)")
     for key, tid in tabs.items():
@@ -850,7 +851,7 @@ def check_layout(c: Checker):
              f"index.html: #{tid} controls a role=tabpanel box that is labelled by it")
     c.eq(sum(1 for _, a in t.tags if a.get("role") == "tab" and a.get("aria-selected") == "true"), 1,
          "index.html: one tab is selected to begin with")
-    # every section names one of the three tabs: in the page, and in the scripts that build one
+    # every section names one of the four tabs: in the page, and in the scripts that build one
     secs = [(a.get("id", "(no id)"), a.get("data-tab")) for tag, a in t.tags
             if tag == "section" and "panel" in (a.get("class") or "").split()]
     c.ok(len(secs) >= 10, f"index.html: the sections are there ({len(secs)} section.panel)")

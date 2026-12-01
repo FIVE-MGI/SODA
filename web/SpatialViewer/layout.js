@@ -1,4 +1,4 @@
-// The control layout: three tabs on a rail (View, Analyze, Share), sections that fold, "More options", "?" notes, a top
+// The control layout: four tabs on a rail (View, Analyze, Share, Prepare), sections that fold, "More options", "?" notes, a top
 // bar over the map, and on phones a bottom bar with a sheet.
 //
 // Nothing here makes or replaces a control. index.html holds every control with its id, exactly
@@ -10,7 +10,9 @@
 //
 // What decides which sections show is unchanged: the `hidden` attribute, set by viewer.js, qc.js,
 // volcano.js, plots.js and roi.js. A tab with no visible section hides; the tab on show is re-chosen
-// when a dataset has finished opening (viewer.js: SodaLayout.opening).
+// when a dataset has finished opening (viewer.js: SodaLayout.opening). Prepare has one section that never hides,
+// so it is there with no dataset too; preparetab.js shows the preparer over the map while it is the tab on show
+// (it listens for "soda:tab"). Prepare is never the tab remembered for the next visit.
 //
 // Without this file the page is the plain sidebar: the rail and the top bar stay hidden.
 /* exported SodaLayout */
@@ -21,7 +23,7 @@
         panelsBox = $("tabPanels"), topBar = $("topBar");
   if (!app || !side || !rail || !tabList || !panelsBox || !topBar) return;
 
-  const TABS = ["view", "analyze", "share"];
+  const TABS = ["view", "analyze", "share", "prepare"];
   const tabBtn = {}, tabBox = {};
   for (const t of TABS) {
     tabBtn[t] = tabList.querySelector(`[role=tab][data-tab=${t}]`);
@@ -65,12 +67,14 @@
       help: "Saves the map as it is on screen (Tissue, UMAP or Side by side) as a PNG file, with a legend of the colours on show, the scale bar and the dataset's name. 1x is the screen's own pixels; 2x and 4x draw the same view again with more pixels and finer image tiles, which takes a moment while the tiles load. Panels over the map (volcano, plots) are not in the picture: they have their own Save buttons. The camera beside Fit saves with these settings." },
     panelCompare: { help: "Opens another dataset in a second window beside this one. While Link views is on, moving or zooming one window moves the others to the same place at the same scale (in µm). Link from here keeps what each window shows now as the same place; Line up centres matches the middle of each picture. Views are not rotated. The windows share this computer's memory for image tiles. On a phone or tablet the dataset opens in a new tab, not linked." },   // compare.js builds the section
     panelDataset: { help: "The size of the image, its pixel size, and how many bins and genes each layer holds." },
+    panelPrepare: { help: "Makes a dataset SODA can open from your own files, in this browser (nothing is uploaded): pick the files or the folder your instrument wrote, check what was found, choose where to save, Start. It writes the same files as SODA's prepare.py and export. Google Chrome or Microsoft Edge on a computer save into a folder; Firefox and Safari can only save one .zip file. The work goes on while you look at another tab; closing or reloading this browser tab stops it. Then upload the folder and open it in SODA (docs/SHARE_YOUR_DATA.md)." },
     panelHelp: {},
   };
   const ORDER = {
     view: ["panelChannels", "panelGenes", "panelMolecules", "panelOverlays", "panelRna"],
     analyze: ["panelUmap", "panelLasso", "panelShapes", "panelVolcano", "panelPlots"],
     share: ["panelImage", "panelSave", "panelCompare", "panelDataset", "panelHelp"],
+    prepare: ["panelPrepare"],
   };
   // the sections few people need: behind one "More options" at the end of their tab, in this order
   const MORE = {
@@ -85,7 +89,7 @@
     const j = JSON.parse(localStorage.getItem(KEY) || "null");
     if (j && typeof j === "object") {
       const tab = { clusters: "analyze", save: "share" }[j.tab] || j.tab;      // the four tabs before 0.10.0
-      if (TABS.includes(tab)) store.tab = tab;
+      if (TABS.includes(tab) && tab !== "prepare") store.tab = tab;
       if (j.open && typeof j.open === "object") Object.assign(store.open, j.open);
       if (j.more && typeof j.more === "object") Object.assign(store.more, j.more);
       store.hidden = !!j.hidden;
@@ -358,9 +362,10 @@
       tabBox[t].hidden = !on;
     }
     panelsBox.scrollTop = scrollAt[tab] || 0;
-    if (byUser) { wanted = tab; store.tab = tab; remember(); }
+    if (byUser) { wanted = tab; if (tab !== "prepare") { store.tab = tab; remember(); } }   // a reload comes back to the map
     syncSheetAria();
     seen(); paintFlags(); announceShown(); schedule();
+    window.dispatchEvent(new CustomEvent("soda:tab", { detail: { tab } }));
   }
   function setSideHidden(hide, byUser) {
     app.classList.toggle("side-hidden", hide);
@@ -562,6 +567,7 @@
     },
     panelCompare: () => (window.SodaCompare ? window.SodaCompare.summary() : ""),
     panelDataset() { const p = txt("dsInfo").split(" · "); return p.length > 3 ? `${p[0]} · ${p[p.length - 1]}` : p.slice(0, 2).join(" · "); },   // size and pixel size
+    panelPrepare: () => (window.SodaPrepare ? window.SodaPrepare.summary() : ""),
   };
   function paintSummaries() {
     for (const tab of TABS) for (const s of sections(tab)) {

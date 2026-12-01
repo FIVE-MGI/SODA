@@ -16,6 +16,7 @@
   <link href="layout.css?v=20261119s4" rel="stylesheet" />
   <link href="compare.css?v=20261123c1" rel="stylesheet" />
   <link href="ownres.css?v=20261117or1" rel="stylesheet" />
+  <link href="preparetab.css?v=20261201p1" rel="stylesheet" />
 </head>
 <body>
   <div class="app" data-sheet="peek">
@@ -25,7 +26,7 @@
     <aside id="sidebar" class="sidebar" aria-label="Controls">
       <!-- phones only (CSS): the controls sit in a sheet under the map; tap or drag this to open it -->
       <button id="sheetHandle" class="sheet-handle" type="button" aria-controls="sidebar" aria-expanded="false"><i></i><span>Controls</span></button>
-      <!-- layout.js: three tabs, one job each. Every section.panel below names its tab in data-tab and is moved
+      <!-- layout.js: four tabs, one job each. Every section.panel below names its tab in data-tab and is moved
            into that tab's box; a tab with no visible section hides. Hidden until layout.js has run. -->
       <div id="tabRail" class="tab-rail" hidden>
         <div id="tabList" class="tab-list" role="tablist" aria-label="Control groups" aria-orientation="vertical">
@@ -38,6 +39,10 @@
           <button id="tabShare" class="tab" type="button" role="tab" data-tab="share" aria-selected="false" aria-controls="tabpanelShare" tabindex="-1" title="Save image, copy link, save and load, dataset details, about and help">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg>
             <span>Share</span><i class="tab-dot" hidden></i></button>
+          <!-- preparetab.js: always there, also before (or without) a dataset; opens the preparer over the map -->
+          <button id="tabPrepare" class="tab" type="button" role="tab" data-tab="prepare" aria-selected="false" aria-controls="tabpanelPrepare" tabindex="-1" title="Prepare your own data for SODA, in this browser">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/></svg>
+            <span>Prepare</span><i class="tab-dot" hidden></i></button>
         </div>
         <button id="railHide" class="rail-hide" type="button" aria-expanded="true" aria-controls="tabPanels" title="Hide the controls (more room for the picture)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg><span class="sr-only">Hide the controls</span></button>
@@ -209,10 +214,25 @@
         <div id="apiInfo" class="meta"></div>
         <div class="colophon" id="colophon"></div>
       </section>
+      <!-- Prepare tab (preparetab.js): the preparer itself is prepare/index.html, shown over the map; this is what sits beside it -->
+      <section class="panel" id="panelPrepare" data-tab="prepare">
+        <h2>Prepare your data</h2>
+        <p class="prep-text">Turn your own files into a dataset SODA can open: microscope images, Visium and Visium HD, Xenium,
+          MERSCOPE, CosMx, Stereo-seq, GeoMx, single-cell RNA-seq, AnnData, OME-Zarr and SpatialData. It runs in this browser:
+          your files are not uploaded anywhere.</p>
+        <p id="prepBrowser" class="prep-note"></p>
+        <p class="prep-text">Tip: it is much faster when your files and the folder you save to are on a drive inside this computer,
+          not a network drive.</p>
+        <div id="prepState" class="prep-state" role="status" aria-live="polite"></div>
+        <p class="prep-text">When it has finished: upload the folder, then open it in SODA
+          (<a href="https://github.com/FIVE-MGI/SODA/blob/main/docs/SHARE_YOUR_DATA.md#step-3-upload-the-export-folder" target="_blank" rel="noopener">how</a>).
+          What each format needs: <a href="https://github.com/FIVE-MGI/SODA/blob/main/docs/PREPARING_DATA.md#prepare-in-the-browser-the-prepare-tab" target="_blank" rel="noopener">Preparing data</a>.</p>
+      </section>
       <div id="tabPanels" class="tabpanels" hidden>
         <div id="tabpanelView" class="tabpanel" role="tabpanel" aria-labelledby="tabView" tabindex="-1"></div>
         <div id="tabpanelAnalyze" class="tabpanel" role="tabpanel" aria-labelledby="tabAnalyze" tabindex="-1" hidden></div>
         <div id="tabpanelShare" class="tabpanel" role="tabpanel" aria-labelledby="tabShare" tabindex="-1" hidden></div>
+        <div id="tabpanelPrepare" class="tabpanel" role="tabpanel" aria-labelledby="tabPrepare" tabindex="-1" hidden></div>
       </div>
       <footer class="soda-mark"><b>SODA</b> · Spatial Omics Data Annex</footer>
     </aside>
@@ -255,6 +275,8 @@
         <button type="submit">Open</button>
       </form>
     </main>
+    <!-- the Prepare tab's preparer (preparetab.js puts prepare/index.html in here the first time the tab opens) -->
+    <div id="prepareHost" class="prepare-host" hidden></div>
   </div>
 
   <div id="aboutBack" class="modal-back" hidden>
@@ -272,9 +294,10 @@
        refuses a file that differs), else libs.js writes the same version's CDN tag with the same hash -->
   <script src="vendor/deck.gl@9.1.12/dist.min.js" integrity="sha384-5HL6K250f0iIGF3yxNktkzN7iXNkWaduwyG3fie9Izlsj535dRJ8qPJ9BbrP28wV" data-soda-lib="deck"></script>
   <script src="libs.js?v=20261119s3"></script>
-  <script src="site.js?v=20261123h1"></script>
+  <script src="site.js?v=20261201p1"></script>
   <script src="config.js?v=20261002e"></script>
-  <script src="layout.js?v=20261123c1"></script>
+  <script src="layout.js?v=20261201p1"></script>
+  <script src="preparetab.js?v=20261201p1"></script>
   <script src="qc.js?v=20261116y1"></script>
   <script src="roi.js?v=20261116q3"></script>
   <script src="outlines.js?v=20261116os1"></script>
@@ -282,7 +305,7 @@
   <script src="plots.js?v=20261119s3"></script>
   <script src="snapshot.js?v=20261119s4"></script>
   <script src="binpaint.js?v=20261119s4"></script>
-  <script src="ownres.js?v=20261119s4"></script>
+  <script src="ownres.js?v=20261201p1"></script>
   <script src="selections.js?v=20261119s3"></script>
   <script src="dspicker.js?v=20261116pf"></script>
   <!-- a link to this view (Share tab) and linked windows (Compare): both before viewer.js, which hands them its functions -->

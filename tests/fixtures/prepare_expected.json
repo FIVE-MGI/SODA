@@ -1,0 +1,39 @@
+{
+ "note": "Digests of SODA's own output (prepare.py <kind>, then prepare.py export --fmt png --grid-um 0 --no-umap) for the fixtures tests/prepare_browser_test.js makes. Made with --python --write-expected.",
+ "fixtures": {
+  "tiny_tif": {
+   "tiny.tif": "f5bc1c7bf19deebb1b079fc9d776df3e18ec75b191a11c3cef55751655b7f291"
+  },
+  "merscope_tiny": {
+   "merscope_tiny/cell_by_gene.csv": "885e7c1a40db3e0298cbf186d2e0fa267ad24159558d1f3eab2eb39d59874a59",
+   "merscope_tiny/cell_metadata.csv": "c23bcc373acacba097b3374e3677a2637545bd9961474c7fd9f34586cdc424a9",
+   "merscope_tiny/detected_transcripts.csv": "4d4fd3a8f8302b24a47e11d2f0020454f4237f71d886f25f4263030e4aa80684"
+  }
+ },
+ "cases": {
+  "tiny_tif": {
+   "manifest.json": "json:4e51fa2f7439f3c333daf8bfdc969b455c7becabc036cdbb8de0ad32d3bcc32e",
+   "tiles/0/0/0/0.png": "px:c127b421b7e695405fff1c3e0b8d4c2f9bdb4eca7f2ddd593a91658b4fb7f5d6",
+   "tiles/0/1/0/0.png": "px:8996b10d9e4f1c5f91dcee327ea4aaf1b6f304de07fb3a84b7e295722a652738",
+   "tiles/0/1/1/0.png": "px:e71ab47a918f0f1aadc92b21283ed365ac819fc92e4ddd83fa784eda7bf65bc4",
+   "tiles/1/0/0/0.png": "px:d6df807c76d4e5f619ee6e4ffbbecefc81d8b6614c705d49d032dff2411bba45",
+   "tiles/1/1/0/0.png": "px:17575a00a4becf7c30c54a4b14e305cd145847751697230fc9ada96084f7dfbc",
+   "tiles/1/1/1/0.png": "px:abc5e218dbf4adc01b67be9b5e266f38539c4e23141300f392bf008081701916"
+  },
+  "merscope_tiny": {
+   "expr/cells/binqc/genes.bin": "raw:3186d7e9cd586a3d0a9edf8be8be1b85ddd02c03170f3b1004f853d1a3091328",
+   "expr/cells/binqc/total.bin": "raw:c75f4548568a46f39b2dc145ef7721e730ca62890ba3f6db9177eba9d848a87d",
+   "expr/cells/genepack/4cacab0fbd348eaf-0.pack": "raw:2ffb0cf5db0bd65fa5d902c15fff0090a50905b9fc0e7770c91d274f3ac5f875",
+   "expr/cells/genes.json": "json:9c01a67e4a36c7b627e5e4acb45d76ea2f390d3d54dc2240940fe5be8a2d90a2",
+   "expr/cells/hvg/0_0.bin": "raw:c42f6d3c7eb57b62f928d5ee9eb58a57d1de6cc70add541a87ccce7adaf74c32",
+   "expr/cells/hvg/genes.json": "json:0dfaf700e8515c569e7365ad94b54c617ea44e6112bafb72ce5b95fd249c1ae8",
+   "expr/cells/hvg/index.json": "json:af15c3e06f4d5bd9186e3d95e2ef95f371c8d307fb0ad0e2b8a62337c60731e1",
+   "expr/cells/ids.txt.gz": "gz:0f1db46e01bda0740f41ff08aed01636ec64b471fd3ab3adfd1fcc7814a860d2",
+   "expr/cells/positions.bin": "raw:64c4f717bec31db91f8111f47e41408578b14025332b9d2b7b7e81bffb10dc62",
+   "manifest.json": "json:318020c5567b97dec6a89591d5e0bbdb64fbf2241285da1e917a3a67d90cb783",
+   "molecules/genepack/a3e986a004ede904-0.pack": "raw:16f01b8323712ce10d799031058f834453b3f9cc49b66655c88ea20ef409dc68",
+   "molecules/index.json": "json:fb306add60a4bcbb0a80513503fbd78c2201af63438baa06a5c1403983776f98",
+   "tiles/0/0/0/0.png": "px:dbf335fba24d05d6f0e9769d9066f8e9b3006121601e0a047aecced51ca6adf9"
+  }
+ }
+}

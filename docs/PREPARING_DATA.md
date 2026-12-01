@@ -23,6 +23,45 @@ work on Windows too. Each command is one line; paste it as is.
 > set `SPATIALVIZ_KEY` (see [DEIDENTIFICATION.md](DEIDENTIFICATION.md)). Otherwise the key
 > file is created in whatever folder you run the command from.
 
+## Prepare in the browser (the Prepare tab)
+
+The **Prepare** tab of the SODA page does both steps in the browser: no Python, no install,
+nothing uploaded. It writes the same files as `prepare.py <kind>` followed by
+`prepare.py export`, ready to upload.
+
+1. Open your SODA page and click **Prepare** (the fourth tab; on a page with no data yet, the
+   **Prepare your own data in this browser** button).
+2. Drop the files or the folder your instrument wrote (or **Choose a folder...**). A `.zip` or
+   `.tar.gz` download works as it is.
+3. Check **What we found**; the usual settings are filled in (**More options** has the rest).
+4. Choose where to save and press **Start**. You can switch to View, Analyze or Share while it
+   works; closing or reloading the browser tab stops it.
+5. Upload the folder you saved to, then open it in SODA:
+   [SHARE_YOUR_DATA.md, steps 2 to 4 and 7](SHARE_YOUR_DATA.md#step-3-upload-the-export-folder).
+
+**Browsers.** Google Chrome or Microsoft Edge on a computer: the result goes straight into a
+folder you pick, and a run that stopped carries on when started again with the same folder.
+Firefox and Safari: the result can only be saved as one `.zip` file (unzip it before
+uploading). Phones and tablets: not supported; the tab says so.
+
+**Local drives are faster.** Keep your data and the folder you save to on a drive inside the
+computer, not a network drive (a Stereo-seq chip: about 4 to 6 minutes on a local drive, about
+25 minutes with the files on a network share).
+
+**Temporary files.** Large inputs need temporary space while they are read. It is taken from the
+browser's own storage (on the disk the browser keeps its profile on, usually C:) while there is
+room, keeping at least 1 GB (or a tenth of what was free) unused; past that, the rest goes into a
+hidden `.tiler-tmp` folder inside the folder you save to. The page says how much it expects before
+you start. Everything temporary is removed when the run ends or is cancelled. After a closed tab
+or a crash, the browser's part is removed the next time the Prepare tab opens, and a leftover
+`.tiler-tmp` the next time you save into that folder. Saving as a `.zip` uses the browser's
+storage only.
+
+**Formats.** Everything in this guide: microscope images (OME-TIFF, QPTIFF, other TIFF, an
+Akoya-style folder of one TIFF per marker), Visium and Visium HD, Xenium, MERSCOPE, CosMx,
+Stereo-seq, GeoMx DSP, single-cell RNA-seq (`.h5ad`), spatial AnnData, OME-Zarr and SpatialData.
+The settings are the same as the command options below, with the same defaults.
+
 ## Not sure what you have? Let SODA look
 
 Point it at a folder (or one file). It reads names, sizes and file headers only, writes
