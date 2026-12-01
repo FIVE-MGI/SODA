@@ -4,7 +4,9 @@ The [quick start in the README](../README.md#quick-start) and
 [SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md) are enough to share your data. This page is for
 everything past that: other places for the data and the page, a password, your own names and
 colours, the notebook's settings, your own clusters, marker lists, the code, and a batch run
-over many datasets.
+over many datasets. Most people prepare their data in the browser (the **Prepare** tab); the
+notebook and the command line here are the Python way, for batches, your own marker files,
+the `deid.py` check and the paper's exact numbers.
 Each section is short
 and links to the full reference.
 
@@ -26,8 +28,10 @@ The main way (data in your cloud storage, the page as your own copy of SODA on G
 
 ### Your own computer
 
-To look at an export before anything is uploaded (the app's **Open viewer** and the notebook's
-Section 6 do this for you), from the repository folder with the environment active:
+To look at an export before anything is uploaded, the easiest way is **Open a folder on this
+computer** on any SODA page ([REFERENCE.md](REFERENCE.md#look-at-an-export-on-your-own-computer)):
+no Python, nothing uploaded. With Python (the notebook's Section 6 does this for you), from the
+repository folder with the environment active:
 
 ```bash
 python web/SpatialViewer/static_serve.py export 8765
@@ -101,7 +105,8 @@ Keep in mind:
 
 There are two places for these settings:
 
-- **`datasets.json`**, next to your data (written by `catalog.py` or the notebook). It works
+- **`datasets.json`**, next to your data (written by the Prepare tab when **Also add it to the
+  list of datasets** is ticked, or by `catalog.py` or the notebook). It works
   on the shared SODA page and on your own copy. Edit it in any text editor and upload only
   that file again.
 - **`web/SpatialViewer/config.js`**, in your own copy only (edit it on GitHub with the pencil
@@ -178,8 +183,8 @@ The same steps without the notebook, one command each:
 
 **Included by default**, as Loupe Browser, Xenium Explorer and Vitessce keep them: every export
 holds each layer's barcodes or cell ids in `expr/<layer>/ids.txt.gz` (one per bin or cell, in
-row order), which the viewer's *Save barcodes (CSV)* reads. This holds for `prepare.py export`,
-`prepare.py batch`, the notebook and the desktop app.
+row order), which the viewer's *Save barcodes (CSV)* reads. This holds for the Prepare tab,
+`prepare.py export`, `prepare.py batch` and the notebook.
 
 - **They are checked for sample IDs.** Before a list is written, `deid.py`'s sample-ID patterns run
   over every id; for Visium / Visium HD, Xenium, CosMx, MERSCOPE and Stereo-seq each id must also
@@ -187,12 +192,13 @@ row order), which the viewer's *Save barcodes (CSV)* reads. This holds for `prep
   glued to a barcode, fails). A layer that fails gets no list, a `***` line in the export log says
   why (the layer, the reason and how many ids, never an id), and the export goes on. AnnData and
   SpatialData ids (obs names) have no format check: only the sample-ID patterns guard them.
+  The Prepare tab checks the instrument's id format only, not `deid.py`'s patterns.
 - **You are responsible for what you publish.** The checks know only the ID patterns in
   `deid.py` (edit `_ID` there for your lab, [DEIDENTIFICATION.md](DEIDENTIFICATION.md)) and the
   formats above. Read your ids before you share a public link.
 - **To turn them off:** `prepare.py export ... --no-ids`, `prepare.py batch ... --no-ids` (also
-  `SODA prepare ... --no-ids`), `INCLUDE_IDS = False` in the notebook's advanced settings, or untick
-  *Include barcode / cell id lists* under More options in the desktop app. An export made without
+  `SODA prepare ... --no-ids`), `INCLUDE_IDS = False` in the notebook's advanced settings, or
+  **Barcode / cell id files**: **off** under **More options** in the Prepare tab. An export made without
   them can get them later with `prepare.py ids --id <id> --out <cache> --dest <export folder>`.
 - `--ids` is still accepted (old commands work). It asks for the lists explicitly: then a failed
   check stops the export and nothing is written, instead of leaving one list out.
@@ -318,6 +324,8 @@ plain JSON files in [`web/SpatialViewer/markers/`](../web/SpatialViewer/markers/
 To write your own, copy one and edit it: a `name`, and a list of `types`, each with a
 `name` and its `genes`. Gene names are matched without regard to case. Then use it:
 
+- Prepare tab: **Marker list for the cell types** under **More options** picks one of the lists
+  above (not your own file);
 - notebook: `MARKERS` in the advanced settings;
 - command line: `prepare.py export --markers my_markers.json`;
 - in the browser, for Draw a region on gene data: `markerSet` in `config.js`. Without that
@@ -412,8 +420,8 @@ python web/SpatialViewer/prepare.py batch --src D:/SODA_work/inputs --out D:/SOD
   its own, `<name>_transcripts.zarr.zip`, is a dataset too (id `<name>_transcripts`): its
   molecules on a transcript-density background, no images and no cells.
 - Names starting with `_` or `.` are left out (a place for what is not a dataset), and the log
-  says how many `_` names there were. The notebook's Section 2 and the desktop app find the
-  datasets with this same code (`batch.find_datasets`).
+  says how many `_` names there were. The notebook's Section 2 finds the datasets with this
+  same code (`batch.find_datasets`).
 
   ```json
   {"nerve_section1": {"label": "Normal nerve"},

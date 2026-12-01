@@ -23,7 +23,7 @@ Before you start you need:
 
 - An Azure subscription where you may create a storage account and a Static Web App.
 - A GitHub account. The Static Web App deploys from your fork of this repository.
-- Exported datasets (`prepare.py export`, see [docs/PREPARING_DATA.md](../../docs/PREPARING_DATA.md))
+- Exported datasets (made by the Prepare tab or `prepare.py export`, see [docs/PREPARING_DATA.md](../../docs/PREPARING_DATA.md))
   that you have checked with `deid.py check` (see [docs/DEIDENTIFICATION.md](../../docs/DEIDENTIFICATION.md)).
 - One upload tool: [AzCopy](https://learn.microsoft.com/azure/storage/common/storage-use-azcopy-v10)
   (command line, best for many files) or

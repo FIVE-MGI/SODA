@@ -4,7 +4,7 @@ SODA has two halves:
 
 - **the page**: the files in `web/SpatialViewer/` that a browser runs (`index.html`,
   `viewer.js`, `styles.css`, `lasso_worker.js`, `umapfit.js`, `leiden.js`, `leiden_worker.js`, and your `config.js`);
-- **the data**: one folder per dataset, written by `prepare.py export`
+- **the data**: one folder per dataset, written by the Prepare tab or `prepare.py export`
   (layout in [DATA_FORMAT.md](DATA_FORMAT.md)). It is plain files: images cut into
   tiles, JSON and small binary arrays. Nothing has to run on the server.
 
@@ -18,7 +18,7 @@ The options below are in order of effort.
 
 | | Who can see it | What you run | Effort |
 |---|---|---|---|
-| [A. Your own computer](#a-on-your-own-computer) | you | two small Python web servers | minutes |
+| [A. Your own computer](#a-on-your-own-computer) | you | nothing (**Open a folder on this computer**), or two small Python web servers | minutes |
 | [B. Any static web host](#b-any-static-web-host-public-data) | anyone with the link | nothing | an hour |
 | [C. Azure, private, with a password](#c-azure-private-data-with-a-password) | people you give the password | one small function | an afternoon |
 
@@ -43,8 +43,13 @@ whatever title you give your instance in `config.js`.
 
 ## A. On your own computer
 
-This is the way to check your own export before uploading it. From the repository folder,
-with the virtual environment active:
+This is the way to check your own export before uploading it. The easiest: open any SODA page
+(your own site, for example), click **Open a folder on this computer** (on the "No data
+connected yet" screen, or at the bottom of the dataset list) and pick the folder the Prepare tab
+saved to. No Python, and nothing is uploaded:
+[REFERENCE.md](REFERENCE.md#look-at-an-export-on-your-own-computer).
+
+With Python instead, from the repository folder, with the virtual environment active:
 
 ```bash
 python web/SpatialViewer/static_serve.py export 8765

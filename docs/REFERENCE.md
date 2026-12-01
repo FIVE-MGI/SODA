@@ -2,8 +2,8 @@
 
 Everything the [README](../README.md) leaves out: what the viewer does, installing from the code,
 preparing data from the command line, requirements, browsers and phones, and where things are in
-the repository. New to SODA? Start with the [README's quick start](../README.md#quick-start) (the
-SODA app) or [GETTING_STARTED.md](GETTING_STARTED.md) (the notebook, step by step).
+the repository. New to SODA? Start with the [README's quick start](../README.md#quick-start) or
+[GETTING_STARTED.md](GETTING_STARTED.md) (the Prepare tab in your browser, step by step).
 
 ## Features
 
@@ -144,7 +144,9 @@ SODA app) or [GETTING_STARTED.md](GETTING_STARTED.md) (the notebook, step by ste
 
 ## Try it in 5 minutes
 
-This installs SODA and opens the public examples from the page in your own copy. You need
+This installs SODA from the code and opens the public examples from the page in your own
+copy. It is the advanced way, for the command line, the notebook and changing the code; to
+prepare and share your data you do not need it (the Prepare tab runs in the browser). You need
 Python 3.12 or 3.13 (64-bit), Git, and an internet connection.
 
 **1. Get the code and install it with one command.**
@@ -204,8 +206,10 @@ To test the code: `python tests/smoke_test.py`. What it runs and what it needs i
 
 ## Use your own data
 
-1. **[Prepare your data](PREPARING_DATA.md):** point SODA at a dataset's folder and it works
-   out what it is (Visium HD, Visium, Xenium, CosMx, MERSCOPE, Stereo-seq, GeoMx DSP, OME-TIFF / QPTIFF,
+1. **[Prepare your data](PREPARING_DATA.md):** in the browser, the **Prepare** tab of any SODA
+   page does it with nothing to install
+   ([PREPARING_DATA.md](PREPARING_DATA.md#prepare-in-the-browser-the-prepare-tab)). The advanced
+   way, with Python: point SODA at a dataset's folder and it works out what it is (Visium HD, Visium, Xenium, CosMx, MERSCOPE, Stereo-seq, GeoMx DSP, OME-TIFF / QPTIFF,
    per-marker TIFF folders, H&E, `.h5ad` or 10x RNA-seq), and the standard formats: spatial AnnData
    (`.h5ad` or AnnData-Zarr, as scanpy / Squidpy write it), OME-Zarr images and SpatialData stores:
 
@@ -225,13 +229,13 @@ To test the code: `python tests/smoke_test.py`. What it runs and what it needs i
    sample IDs first (and, for the instruments SODA knows, against the instrument's id format); a list
    that fails is left out with a message, never printing the ids. The check catches the usual
    mistakes: **you, the data owner, are responsible for what you publish.** To leave every list out,
-   add `--no-ids` to `prepare.py export` (or `prepare.py batch`, `SODA prepare`), set
-   `INCLUDE_IDS = False` in the notebook, or untick "Include barcode / cell id lists" in the desktop
-   app ([ADVANCED.md](ADVANCED.md#barcode-and-cell-id-lists)).
+   set **Barcode / cell id files** to **off** under **More options** in the Prepare tab, add
+   `--no-ids` to `prepare.py export` (or `prepare.py batch`, `SODA prepare`), or set
+   `INCLUDE_IDS = False` in the notebook ([ADVANCED.md](ADVANCED.md#barcode-and-cell-id-lists)).
 2. **[De-identify and check](DEIDENTIFICATION.md)** before anything leaves your
    computer.
-3. **[Share it](SHARE_YOUR_DATA.md):** upload the export folder to your own cloud storage,
-   copy SODA on GitHub ("Use this template"), turn on GitHub Pages, and paste the storage
+3. **[Share it](SHARE_YOUR_DATA.md):** copy SODA on GitHub ("Use this template"), turn on
+   GitHub Pages, upload the export folder to your own cloud storage, and paste the storage
    folder's address into your copy's `web/SpatialViewer/config.js`. Names, groups and which
    stains show are set in `datasets.json` next to your data.
 
@@ -274,7 +278,11 @@ email wbuchser@wustl.edu with any questions about hosting.
 
 ## Requirements
 
-- **Python 3.12 or 3.13 (64-bit)** for preparing data. Install everything with one command:
+- **To prepare data in the browser** (the Prepare tab): a computer with a current Google Chrome
+  or Microsoft Edge (Firefox and Safari save one `.zip` file; phones and tablets are not
+  supported). Nothing to install. It says how much disk space it needs before it starts.
+- **Python 3.12 or 3.13 (64-bit)** for preparing data the advanced way (the notebook, the
+  command line). Install everything with one command:
   `bash install.sh` (macOS / Linux) or `powershell -ExecutionPolicy Bypass -File install.ps1`
   (Windows), see [Try it in 5 minutes](#try-it-in-5-minutes). The script installs
   `web/SpatialViewer/requirements-lock.txt`, which pins every package to one version. That
@@ -361,6 +369,7 @@ WebKit is the engine, not iOS Safari, so a real iPhone is still the only proof f
 ```
 install.sh / install.ps1  one-command install (macOS, Linux / Windows) into soda-env
 web/SpatialViewer/    the page (index.html, viewer.js, ...) and the Python tools (prepare.py, export.py, ...)
+web/SpatialViewer/prepare/  the Prepare tab (copied from the browser-tiler project; do not edit it here)
 web/SpatialViewer/requirements-lock.txt  every package at one tested version (made from requirements*.txt)
 web/SpatialViewer/markers/  marker-gene lists for suggested cluster names (edit for your tissue)
 web/SpatialViewer/stdformats.py  spatial AnnData, OME-Zarr and SpatialData into a SODA dataset (with annstore.py, ngff.py)

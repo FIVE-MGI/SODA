@@ -54,7 +54,7 @@ A letter suffix is kept: an ID ending in `b` becomes `3b`.
   index if they contain an ID or a Space Ranger barcode, and drops the local file paths
   from the manifest. **Barcodes and cell ids are written by default** (`expr/<key>/ids.txt.gz`,
   as Loupe Browser and Xenium Explorer keep them); `--no-ids` (the notebook's
-  `INCLUDE_IDS = False`, the desktop app's "Include barcode / cell id lists" box) leaves them
+  `INCLUDE_IDS = False`; in the Prepare tab, **Barcode / cell id files**: **off**) leaves them
   out. Before a list is written, no id may match the sample-ID patterns and, for the platforms
   with a known format (Visium / Visium HD barcodes, Xenium, CosMx, MERSCOPE and Stereo-seq cell
   and bin ids, see `ids.txt.gz` in [DATA_FORMAT.md](DATA_FORMAT.md)), every id must fully match
@@ -67,6 +67,11 @@ A letter suffix is kept: an ID ending in `b` becomes `3b`.
 
 It does **not** rewrite the labels, channel names or overlay names of image datasets.
 For those, `deid.py check` is the gate.
+
+**The Prepare tab (in the browser) does not run `deid.py`.** It replaces no IDs, keeps no key
+file, and checks barcode / cell id lists against the instrument's id format only. Read your
+dataset names, labels and channel names yourself before you upload, or check the folder with
+`python web/SpatialViewer/deid.py check <folder>` (Python, the advanced way).
 
 ## The key file
 

@@ -1,6 +1,11 @@
 # Preparing your data
 
-Getting a dataset into the viewer takes two steps:
+**Most people: use the Prepare tab** of any SODA page, in the browser, with nothing to install
+([below](#prepare-in-the-browser-the-prepare-tab)). The commands on the rest of this page are
+the advanced way, with Python: for a batch of many datasets, your own marker file, the `deid.py`
+check, or the paper's exact numbers. What each instrument needs is the same either way.
+
+With Python, getting a dataset into the viewer takes two steps:
 
 1. **`prepare.py <kind>`** reads the instrument output once and writes a **cache**:
    a multi-resolution copy of the image and a gene-by-bin index of the counts.
@@ -19,7 +24,7 @@ All commands below are run from the repository folder, with the virtual environm
 active (see [REFERENCE.md](REFERENCE.md#try-it-in-5-minutes)). Forward slashes in paths
 work on Windows too. Each command is one line; paste it as is.
 
-> **Before your first real dataset**, decide where the de-identification key lives and
+> **Before your first real dataset with Python**, decide where the de-identification key lives and
 > set `SPATIALVIZ_KEY` (see [DEIDENTIFICATION.md](DEIDENTIFICATION.md)). Otherwise the key
 > file is created in whatever folder you run the command from.
 
@@ -29,15 +34,16 @@ The **Prepare** tab of the SODA page does both steps in the browser: no Python, 
 nothing uploaded. It writes the same files as `prepare.py <kind>` followed by
 `prepare.py export`, ready to upload.
 
-1. Open your SODA page and click **Prepare** (the fourth tab; on a page with no data yet, the
-   **Prepare your own data in this browser** button).
+1. Open your SODA page and click the **Prepare** tab. A page with no data yet opens on it (or
+   shows **No data connected yet** with a **Prepare your own data in this browser** button).
 2. Drop the files or the folder your instrument wrote (or **Choose a folder...**). A `.zip` or
    `.tar.gz` download works as it is.
 3. Check **What we found**; the usual settings are filled in (**More options** has the rest).
-4. Choose where to save and press **Start**. You can switch to View, Analyze or Share while it
-   works; closing or reloading the browser tab stops it.
+4. Choose where to save and press **Start**. To open the whole folder with one link, tick
+   **Also add it to the list of datasets in that folder (`datasets.json`)** first. You can switch
+   to View, Analyze or Share while it works; closing or reloading the browser tab stops it.
 5. Upload the folder you saved to, then open it in SODA:
-   [SHARE_YOUR_DATA.md, steps 2 to 4 and 7](SHARE_YOUR_DATA.md#step-3-upload-the-export-folder).
+   [SHARE_YOUR_DATA.md, steps 4 to 6](SHARE_YOUR_DATA.md#step-4-upload-the-folder-to-your-cloud-storage).
    To look at it first, only on this computer: **Open a folder on this computer** (at the bottom
    of the dataset list, or on the start screen) and pick the folder named after your dataset, or
    the `.zip`. Nothing is uploaded:
@@ -66,10 +72,15 @@ Akoya-style folder of one TIFF per marker), Visium and Visium HD, Xenium, MERSCO
 Stereo-seq, GeoMx DSP, single-cell RNA-seq (`.h5ad`), spatial AnnData, OME-Zarr and SpatialData.
 The settings are the same as the command options below, with the same defaults.
 
+**What only the Python way does:** a batch of many datasets in one run, your own marker file
+(the tab offers the built-in lists), the `deid.py` check with your key file, and a UMAP and
+clusters identical to the paper's (the tab makes them the same way, but not to the last digit).
+
 ## Not sure what you have? Let SODA look
 
-Point it at a folder (or one file). It reads names, sizes and file headers only, writes
-nothing, and takes well under a second for most folders:
+(In the Prepare tab, **What we found** does this for you.) With Python, point it at a folder
+(or one file). It reads names, sizes and file headers only, writes nothing, and takes well
+under a second for most folders:
 
 ```bash
 python web/SpatialViewer/prepare.py detect path/to/folder
@@ -122,13 +133,13 @@ A folder that holds several datasets is reported dataset by dataset and never me
 ([ADVANCED.md, section 8](ADVANCED.md#8-many-datasets-at-once-without-the-notebook)). Zipped instrument output is recognised from the zip's file list
 (nothing is unpacked). A zipped Xenium output is prepared as it is ([Xenium](#xenium), *A zipped output*), each zip a
 dataset of its own (when its unzipped folder is beside it in one dataset folder, the folder is used and the zip
-noted; `prepare.py batch`, the notebook and the app prepare `run1.zip` next to a dataset folder `run1/` as a second
+noted; `prepare.py batch` and the notebook prepare `run1.zip` next to a dataset folder `run1/` as a second
 dataset, `run1_zip`, and say they may be the same data); every other kind must be unzipped first. A Xenium transcripts
 store on its own, `<name>_transcripts.zarr.zip` (not in a Xenium output folder), is a dataset of its own too: its
 molecules on a transcript-density background ([Xenium](#xenium), *Without the stain images*). `python web/SpatialViewer/prepare.py detect path --json`
 prints the full report for scripts. The notebook (`notebooks/SODA_pipeline.ipynb`) uses the
 same check: put each dataset in its own folder under `inputs/`, with any name. Names starting with `_` or `.`
-(and `README.txt`) are left out by `prepare.py batch`, the notebook and the app, so a folder such as `_old/` is a
+(and `README.txt`) are left out by `prepare.py batch` and the notebook, so a folder such as `_old/` is a
 place to keep what is not a dataset.
 
 ## Using the notebook
@@ -1463,6 +1474,11 @@ Run the [checklist in HOSTING.md](HOSTING.md#before-you-upload-checklist) to cou
 and bytes before you upload.
 
 ## Common problems
+
+Problems with the Prepare tab itself (it stopped, not enough room, Firefox or Safari):
+[GETTING_STARTED.md, If something goes wrong](GETTING_STARTED.md#if-something-goes-wrong). The
+fixes below name the command options; the Prepare tab has the same ones under **More options**
+(for example **Image scale**, **Mirror** and **Crop**).
 
 **Bins do not line up with the tissue.** The positions in Space Ranger's output are in
 the pixel grid of the image given to `spaceranger count --image`. Check, in this order:

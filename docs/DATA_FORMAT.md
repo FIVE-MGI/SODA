@@ -192,8 +192,8 @@ Number of rows = file size / 8. This order defines **row** numbers.
 
 ### `ids.txt.gz` (by default): barcode / cell id per row
 
-Written by `prepare.py export` by default (also through `prepare.py batch`, the notebook and the desktop
-app); `--no-ids` (the notebook's `INCLUDE_IDS = False`, the app's "Include barcode / cell id lists" box)
+Written by `prepare.py export` by default (also through `prepare.py batch`, the notebook and the Prepare
+tab); `--no-ids` (the notebook's `INCLUDE_IDS = False`, the Prepare tab's "Barcode / cell id files: off")
 leaves every list out. `prepare.py ids --id <id> --out <cache> --dest <export root>` adds the lists to an
 export made without them (it reads the barcodes from the prepare cache and adds the files and the manifest
 entries; nothing else changes). `--ids` is still accepted: it asks for the lists explicitly, so a failed

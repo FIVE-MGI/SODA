@@ -15,7 +15,7 @@ example datasets when you can ([README, Quick start](README.md#quick-start)).
 ## Send a change
 
 1. Fork the repository and make a branch.
-2. Install with `bash install.sh` or `install.ps1` (see the [README](README.md#quick-start)).
+2. Install with `bash install.sh` or `install.ps1` (see [REFERENCE.md, Try it in 5 minutes](docs/REFERENCE.md#try-it-in-5-minutes)).
 3. Make the change. [ADVANCED.md, Changing the code](docs/ADVANCED.md#7-changing-the-code) says
    which file does what.
 4. Run the tests:
