@@ -245,6 +245,30 @@ empty `data: ""`; edit it in your copy. Every option is explained in `config.exa
 to it: copy only the lines you need. (Do not copy that whole file: its
 `tokenEndpoint: "/api/token"` turns on a password screen, which on GitHub Pages never works.)
 
+### Look at an export on your own computer
+
+No upload, no storage, no account: open a SODA page (your own site, for example) and click
+**Open a folder on this computer**, on the "No data connected yet" screen or at the bottom of
+the dataset list.
+
+- **What to pick:** the folder SODA's export or Prepare tab made (it has `manifest.json` in
+  it), a folder holding several of those, or one with `datasets.json` (the same three a
+  `?data=` link can name). A `.zip` of any of them works too (**Open a .zip**). A folder
+  without `manifest.json` gets a message saying what is missing.
+- **Nothing leaves your computer.** The page reads the files in that browser tab only; it
+  sends nothing anywhere. One gene is read as just its bytes out of the gene pack.
+- **Browsers:** Chrome and Edge use their folder picker and remember the folder: after a
+  reload, one click (**Open ... again**) opens it again. Firefox and Safari use the browser's
+  folder dialog, which may say "upload" (nothing is uploaded); after a reload, pick the folder
+  again. Phones cannot pick a folder: use a `.zip`.
+- **What does not work with a folder on your computer:** **Copy link to this view** (nobody
+  else can open a folder on your disk; it says so). To share, upload the folder and share a
+  `?data=` link or your own site ([SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md)). **Compare side by
+  side** works: the new window gets the same folder.
+- A large export picked through Firefox's or Safari's folder dialog takes a moment to list
+  (the browser lists every file first). A `.zip` saved without compression is read fastest;
+  a compressed one works, but each gene is unpacked from the start of its gene pack.
+
 **Rather not set it up yourself?** We can prepare and host your datasets for you. Please
 email wbuchser@wustl.edu with any questions about hosting.
 

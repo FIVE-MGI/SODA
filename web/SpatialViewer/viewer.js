@@ -511,6 +511,8 @@
   }
   async function dataFetch(url, opts = {}) {
     if (srcSignal && !opts.signal) opts = { ...opts, signal: srcSignal };   // see liveSource
+    // a folder on this computer (localdata.js): read from the files, never the network
+    if (window.SodaLocal && window.SodaLocal.owns(url)) return window.SodaLocal.fetch(url, opts);
     let r = await fetchOnce(url, opts);
     if ((r.status === 403 || r.status === 401) && TOKEN_URL && token) {
       await ensureToken(true);
@@ -5254,7 +5256,7 @@
       const d = S.datasets.find((x) => x.id === id);
       const staticRoot = params.get("static");   // ?static=http://host/folder -> <folder>/<id>/ (test exports before upload)
       let src;
-      if (staticRoot) src = staticSource(`${staticRoot.replace(/\/$/, "")}/${id}/`);
+      if (staticRoot && !(d && d.local)) src = staticSource(`${staticRoot.replace(/\/$/, "")}/${id}/`);
       else if (TOKEN_URL && !(d && d.base)) {
         const t = await ensureToken();           // asks for the password once per session
         src = staticSource(`${t.base}${id}/`, tokenQuery);
@@ -5584,6 +5586,24 @@
     });
   }
 
+  // ---- a folder on this computer (localdata.js) ---------------------------------------------------------------
+  // Its datasets take the list's place, as a ?data= folder's do, with the same checks of what its datasets.json
+  // may set (folderSettings, folderTags); each one's base is local://..., which dataFetch hands to SodaLocal.
+  async function openLocal(L) {
+    if (!dsPicker) throw new Error("the page could not start its dataset list: reload it without ?data= in the address and open the folder again");
+    const t = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+    S.datasets = (L.datasets || []).map((d) => ({ id: String(d.id), label: String(d.label || d.id).slice(0, 200), group: d.group ? String(d.group) : undefined,
+      tags: folderTags(d.tags), settings: folderSettings(d), base: String(d.base), local: true }));
+    S.dataGroups = {};
+    for (const d of S.datasets) if (d.group) S.dataGroups[d.group] = d.group;
+    dsPicker.setItems(S.datasets, S.dataGroups);
+    $("apiInfo").textContent = "data: a folder on this computer (nothing is uploaded)";
+    if (t(L.title, 120)) { $("brandTitle").textContent = t(L.title, 120); document.title = `${t(L.title, 120)} · SODA`; }
+    if (t(L.byline, 300)) $("colophon").textContent = t(L.byline, 300);
+    const first = S.datasets.find((d) => d.id === L.want) || S.datasets[0];
+    await openDataset(first.id);
+  }
+
   async function init() {
     sheetEvents();                                  // first, so the controls open even if loading fails
     initDeck();
@@ -5667,9 +5687,12 @@
     // groups), arrow keys that only move the highlight. Opening happens on Enter or a click.
     // A ?data= folder brings its own groups (S.dataGroups, from its datasets.json).
     if (!window.SodaDatasetPicker || !$("dsPicker")) { status("This page is out of date: reload it (Ctrl+F5).", true); return; }
-    dsPicker = window.SodaDatasetPicker.create({ host: $("dsPicker"), labelledBy: "dsLabel", onPick: (id) => openDataset(id) });
+    // localdata.js adds "Open a folder on this computer" under the list
+    const localFoot = window.SodaLocal ? window.SodaLocal.footer(() => dsPicker && dsPicker.close()) : null;
+    dsPicker = window.SodaDatasetPicker.create({ host: $("dsPicker"), labelledBy: "dsLabel", onPick: (id) => openDataset(id), footer: localFoot });
     dsPicker.setItems(S.datasets, S.dataGroups || cfg.groups || {});
-    Object.assign(window.__spatialViewer, { dsPicker, openDataset });   // for testing from the console
+    Object.assign(window.__spatialViewer, { dsPicker, openDataset, openLocal });   // for testing from the console
+    if (window.SodaLocal) window.SodaLocal.init({ openLocal, status });            // a folder on this computer can open from here on
     $("btnFit").onclick = fitView;
     // One button for both directions: if anything is on it turns everything off,
     // otherwise it turns everything on. Rebuilding the whole channel list would refetch
@@ -5858,11 +5881,17 @@
       if (renderPending) render(); else updateHud();
     }).observe($("viewport"));
 
+    // a page that was showing a folder on this computer (?local=): a Compare window, or a reload (localdata.js)
+    if (window.SodaLocal && await window.SodaLocal.resume()) return;
     // nothing named any data: on the shared page (no site.js data) that is a visitor without a link
     if (!S.datasets.length) {
       // (a data folder with an empty list already stopped above, at datasets.json)
-      // nothing named at all: site.js's calm "No data connected yet" panel; the line below if it has none
-      if (!DATA && window.SodaSite && typeof window.SodaSite.showNoData === "function" && window.SodaSite.showNoData()) return;
+      // nothing named at all: site.js's calm "No data connected yet" panel (with localdata.js's "Open a folder
+      // on this computer" under it); the line below if it has none
+      if (!DATA && window.SodaSite && typeof window.SodaSite.showNoData === "function" && window.SodaSite.showNoData()) {
+        if (window.SodaLocal) window.SodaLocal.decorate($("sodaNoData"));
+        return;
+      }
       status(DATA ? "This data folder lists no datasets."
         : "No data to show yet. To look at a dataset, open the SODA link you were given (it ends in ?data=…). " +
           "To share your own data, see docs/SHARE_YOUR_DATA.md in the SODA repository. " +

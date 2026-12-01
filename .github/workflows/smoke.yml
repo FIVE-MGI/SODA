@@ -158,6 +158,12 @@ jobs:
         if: success() || failure()
         run: node tests/prepare_browser_test.js --browsers chromium,webkit --shots "$RUNNER_TEMP/shots/prepare"
 
+      # Open a folder on this computer (localdata.js): a tiny export made by SODA's own Python from made-up numbers,
+      # checked in (tests/fixtures/localfolder), opened from the disk as a folder, a .zip and a folder handle
+      - name: localfolder_browser_test.js (Open a folder on this computer)
+        if: success() || failure()
+        run: node tests/localfolder_browser_test.js --browsers chromium,webkit
+
       - name: diag_test.js and viewlink_test.js
         if: success() || failure()
         run: |

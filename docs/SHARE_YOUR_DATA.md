@@ -306,6 +306,9 @@ Still stuck: open a [GitHub issue](https://github.com/FIVE-MGI/SODA/issues).
   `https://sidolans01.mgifive.org/SODA-examples/?data=https://smithlabsoda.blob.core.windows.net/soda/export/`.
   Your storage's CORS rule must then allow `https://sidolans01.mgifive.org`. The same works on
   your own site (`https://<you>.github.io/<copy>/SODA/?data=<another folder>`).
+- **Only look, nothing shared:** on any SODA page, **Open a folder on this computer** shows
+  your export straight from your disk; nothing is uploaded
+  ([REFERENCE.md](REFERENCE.md#look-at-an-export-on-your-own-computer)).
 - **Private data with a password:** an Azure Static Web App
   ([deploy/azure/README.md](../deploy/azure/README.md)). Needs your IT or cloud administrator.
 - **A link with a read pass, your own computer, your own web server:**

@@ -343,6 +343,7 @@ The page, in `web/SpatialViewer/`:
 | `viewer.js` | the main viewer: opens datasets, draws image tiles, genes, molecules and clusters with deck.gl, the password and `?data=` links, the UMAP view |
 | `layout.js` | the three tabs, folding sections, each tab's and section's "More options", the "?" notes, the phone layout. It moves controls; it makes none |
 | `dspicker.js` | the searchable dataset list |
+| `localdata.js` | Open a folder on this computer: reads an export (a folder or a `.zip`) from the reader's own disk, for `viewer.js`'s `local://` addresses; `SodaLocal.open()` for other pages of the site |
 | `compare.js`, `compare.css` | Compare side by side: a second, linked window on another dataset |
 | `qc.js` | the quality filter: per-bin histograms and thresholds |
 | `roi.js` | what differs for GeoMx ROI layers: words, drawing, notes |

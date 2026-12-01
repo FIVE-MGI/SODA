@@ -629,6 +629,12 @@
   async function copy() {
     const msg = $("saveMsg");
     if (!H || !H.state().m) { if (msg) msg.textContent = "Open a dataset first."; return null; }
+    // a folder on this computer (localdata.js): no address can open it anywhere else, so no link; say why
+    if (window.SodaLocal && window.SodaLocal.active()) {
+      if (msg) msg.textContent = window.SodaLocal.LINK_MSG;
+      const box = $("saveLinkBox"); if (box) box.hidden = true;
+      return { local: true, url: null, message: window.SodaLocal.LINK_MSG };
+    }
     let r;
     try { r = await make(); } catch (e) { if (msg) msg.textContent = "Could not make a link to this view."; return null; }
     let ok = false;

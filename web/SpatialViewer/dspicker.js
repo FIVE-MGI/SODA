@@ -7,6 +7,7 @@
 //   const picker = SodaDatasetPicker.create({ host, labelledBy, onPick });
 //   picker.setItems(datasets, groups);   // datasets: [{id, label, group, tags}], groups: {key: heading} in order
 //   picker.setValue(id);                 // marks the current dataset; never calls onPick
+//   create({ ..., footer })              // an element shown under the list (viewer.js: localdata.js's buttons)
 //
 // Filters: a dataset may carry `tags`, short labels such as {tissue: "nerve", condition:
 // "injured", slide: "S12"} (config.js `datasets`, or a data folder's datasets.json). When any
@@ -73,6 +74,7 @@
       `</div>`;
     const btn = host.querySelector(".dsp-btn"), val = host.querySelector(".dsp-val"), pop = host.querySelector(".dsp-pop");
     const search = host.querySelector(".dsp-search"), list = host.querySelector(".dsp-list"), count = host.querySelector(".dsp-count");
+    if (opts.footer) pop.appendChild(opts.footer);   // under the list: localdata.js's "Open a folder on this computer"
     if (opts.labelledBy) {
       btn.setAttribute("aria-labelledby", `${opts.labelledBy} ${btn.id}`);
       list.setAttribute("aria-labelledby", opts.labelledBy);

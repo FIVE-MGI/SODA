@@ -15,6 +15,16 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
   Firefox and Safari save one .zip file; on a phone the tab says it needs a computer. Its code is
   in `web/SpatialViewer/prepare/`, copied from the browser-tiler project (do not edit it there).
   How: [PREPARING_DATA.md](docs/PREPARING_DATA.md#prepare-in-the-browser-the-prepare-tab).
+- **Open a folder on this computer.** The start screen ("No data connected yet") and the dataset
+  list have a button that shows an export (the folder SODA's export or Prepare tab made, with
+  `manifest.json` in it, a folder of several, one with `datasets.json`, or a `.zip` of any of
+  them) straight from your own disk. Nothing is uploaded: the files are read in the browser tab
+  only, and a gene is read as just its bytes out of the gene pack. Chrome and Edge use their
+  folder picker and remember the folder after a reload (one click to open it again); Firefox
+  and Safari use the browser's folder dialog (which may say "upload": nothing leaves the
+  computer) and ask for the folder again after a reload. Compare side by side works with it.
+  Copy link to this view says why it cannot link a folder on your computer.
+  See [REFERENCE.md](docs/REFERENCE.md#look-at-an-export-on-your-own-computer).
 
 ### Changed
 

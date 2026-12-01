@@ -1,0 +1,305 @@
+{
+ "id": "tiny_local",
+ "label": "tiny_local",
+ "kind": "tiff",
+ "pixelSizeUm": 0.5,
+ "created": "2026-12-01T10:30:40",
+ "expr": [
+  {
+   "key": "cells",
+   "label": "Cells (own segmentation)",
+   "kind": "cells",
+   "modality": "protein",
+   "nBins": 523,
+   "nGenes": 5,
+   "binSizeUm": null,
+   "cellDiameterUm": 8.29,
+   "spotDiameterPx": 16.583719174624104,
+   "micronsPerPixel": 0.5,
+   "imageScale": 1.0,
+   "segmentation": {
+    "from": "GeoJSON polygons",
+    "measured": "mean of every channel over the cell's full-resolution pixels (8-bit units, as the grid squares)",
+    "segmentedBy": "the lab (SODA does not segment)",
+    "featuresSkipped": 0,
+    "featuresNumbered": 523,
+    "pixelsInTwoCells": 0,
+    "cells": 523,
+    "areaUm2": [
+     54.0,
+     54.0,
+     54.0
+    ]
+   },
+   "shapes": {
+    "version": 1,
+    "format": "poly-u16-tiles",
+    "dir": "shapes",
+    "chunkPx": 1000,
+    "sets": [
+     {
+      "key": "cell",
+      "label": "Cell boundaries",
+      "nPolygons": 523,
+      "nRowsWithShape": 523,
+      "nVertices": 3138,
+      "chunks": 1,
+      "bytes": 15706,
+      "source": "GeoJSON polygons (own file)"
+     }
+    ]
+   },
+   "channels": [
+    "CD3",
+    "CD20",
+    "PanCK",
+    "CD68"
+   ],
+   "normalize": "bg-asinh-v1",
+   "geneSummary": "mean intensity per cell (8-bit units, full-resolution pixels)",
+   "background": "the grid layer's background of the channel (median of its off-tissue squares)",
+   "dropped": [
+    {
+     "name": "DAPI",
+     "reason": "nuclear stain: written, not embedded"
+    }
+   ],
+   "lowSignalCells": 0,
+   "everythingBrightCells": 0,
+   "mat": {
+    "nChannels": 4,
+    "chunkPx": 1000,
+    "chunks": 1,
+    "bytes": 6280
+   },
+   "umap": {
+    "nEmbedded": 523,
+    "clusterings": [
+     {
+      "resolution": 0.3,
+      "name": "Leiden 0.3",
+      "source": "soda",
+      "n": 8
+     },
+     {
+      "resolution": 0.6,
+      "name": "Leiden 0.6",
+      "source": "soda",
+      "n": 11
+     },
+     {
+      "resolution": 1.0,
+      "name": "Leiden 1",
+      "source": "soda",
+      "n": 12
+     }
+    ],
+    "default": 1,
+    "celltypes": {
+     "nTypes": 14,
+     "markerSet": "Generic tissue, protein panel",
+     "modality": "protein"
+    }
+   },
+   "genePack": {
+    "version": 1,
+    "dir": "genepack",
+    "genes": 5,
+    "bytes": 31380,
+    "shards": [
+     {
+      "file": "3f7f27d37c301368-0.pack",
+      "bytes": 31380
+     }
+    ],
+    "unit": 12
+   }
+  },
+  {
+   "key": "grid016um",
+   "label": "16 \u00b5m squares \u00b7 marker means",
+   "kind": "protein",
+   "binSizeUm": 16.0,
+   "nBins": 248,
+   "nGenes": 5,
+   "micronsPerPixel": 0.5,
+   "spotDiameterPx": 32.0,
+   "imageScale": 1,
+   "channels": [
+    "CD3",
+    "CD20",
+    "PanCK",
+    "CD68"
+   ],
+   "geneSummary": "mean intensity per square (8-bit units, full-resolution pixels)",
+   "grid": {
+    "level": 0,
+    "levelPixelUm": 0.5,
+    "nx": 24,
+    "ny": 16,
+    "tissueBy": "DAPI",
+    "tissueThreshold": 58.796,
+    "tissueRule": "Otsu on log1p of the means after a 7x7-square (112 \u00b5m) moving average (edges: nearest square)",
+    "tissueSmoothUm": 112.0,
+    "tissueSmoothSquares": 7,
+    "holesFilled": 0,
+    "squares": 384
+   },
+   "normalize": "bg-asinh-v1",
+   "qc": {
+    "file": "qc.json",
+    "flags": "qc_flags.bin",
+    "everythingBright": 0,
+    "saturatedSquares": 0,
+    "lowSignalSquares": 28,
+    "lowSignalRule": "no embedded marker at x >= 0.2",
+    "weak": [],
+    "saturated": [],
+    "seamsFlagged": false,
+    "seamsCorrected": []
+   },
+   "dropped": [
+    {
+     "name": "DAPI",
+     "reason": "nuclear stain: written (and the tissue mask), not embedded"
+    }
+   ],
+   "mat": {
+    "nChannels": 4,
+    "chunkPx": 1000,
+    "chunks": 1,
+    "bytes": 2980
+   },
+   "genePack": {
+    "version": 1,
+    "dir": "genepack",
+    "genes": 5,
+    "bytes": 14880,
+    "shards": [
+     {
+      "file": "7e81313388fae49f-0.pack",
+      "bytes": 14880
+     }
+    ],
+    "unit": 12
+   },
+   "umap": {
+    "nEmbedded": 220,
+    "clusterings": [
+     {
+      "resolution": 0.3,
+      "name": "Leiden 0.3",
+      "source": "soda",
+      "n": 6
+     },
+     {
+      "resolution": 0.6,
+      "name": "Leiden 0.6",
+      "source": "soda",
+      "n": 8
+     },
+     {
+      "resolution": 1.0,
+      "name": "Leiden 1",
+      "source": "soda",
+      "n": 8
+     }
+    ],
+    "default": 1,
+    "celltypes": {
+     "nTypes": 14,
+     "markerSet": "Generic tissue, protein panel",
+     "modality": "protein"
+    }
+   }
+  }
+ ],
+ "overlays": [],
+ "image": {
+  "width": 768,
+  "height": 512,
+  "levels": 1,
+  "tileSize": 1024,
+  "dtype": "uint16",
+  "levelShapes": [
+   [
+    512,
+    768
+   ]
+  ],
+  "channels": [
+   {
+    "index": 0,
+    "name": "DAPI",
+    "color": "#4040ff",
+    "bits": [
+     0,
+     23999.0
+    ],
+    "window": [
+     0.37,
+     254.9
+    ],
+    "dataMax": 23999
+   },
+   {
+    "index": 1,
+    "name": "CD3",
+    "color": "#ff00ff",
+    "bits": [
+     0,
+     39952.42639999947
+    ],
+    "window": [
+     0.26,
+     229.93
+    ],
+    "dataMax": 41007
+   },
+   {
+    "index": 2,
+    "name": "CD20",
+    "color": "#ffff00",
+    "bits": [
+     0,
+     39985.13639999833
+    ],
+    "window": [
+     0.24,
+     229.89
+    ],
+    "dataMax": 41709
+   },
+   {
+    "index": 3,
+    "name": "PanCK",
+    "color": "#00ffff",
+    "bits": [
+     0,
+     40009.37699999998
+    ],
+    "window": [
+     0.24,
+     229.25
+    ],
+    "dataMax": 41547
+   },
+   {
+    "index": 4,
+    "name": "CD68",
+    "color": "#ff8000",
+    "bits": [
+     0,
+     39834.64669999905
+    ],
+    "window": [
+     0.25,
+     229.94
+    ],
+    "dataMax": 41445
+   }
+  ]
+ },
+ "static": true,
+ "tileFormat": "jpg"
+}
