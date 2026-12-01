@@ -5657,7 +5657,7 @@
         const paper = text(cat.paper, 2000);
         dataPaper = /^https:\/\//i.test(paper) ? paper : "";         // a link that opens a page, nothing else
         dataDefault = text(cat.default, 200);
-        if (!S.datasets.length) { status(`This data folder lists no datasets. Check its datasets.json (catalog.py writes it): ${DATA.root}`, true); return; }
+        if (!S.datasets.length) { status(`This data folder lists no datasets. Check its datasets.json (the Prepare tab or catalog.py writes it): ${DATA.root}`, true); return; }
       } catch (e) {
         const ds = params.get("ds");
         // the link may name one dataset's own folder (the one holding manifest.json), not the folder above
@@ -5670,10 +5670,10 @@
         else if (ds && /^404 /.test(e.message)) S.datasets = [{ id: ds, label: ds, ...at(ds) }];   // no list, one named set
         else {
           status(/^404 /.test(e.message)
-            ? `No datasets.json in ${DATA.root} — run catalog.py on the export folder (the notebook does this) and upload it, or check the link.`
+            ? `No datasets.json in ${DATA.root}. SODA's Prepare tab writes it when "Also add it to the list of datasets" is ticked (with Python: run catalog.py on the export folder); upload it next to the dataset folders. Or link to one dataset's own folder, or check the link.`
             : /^40[13] /.test(e.message)
             ? `${DATA.root} is not readable (${e.message.slice(0, 3)}). The folder must allow public reading, or the link must carry a read pass.`
-            : `Could not reach ${DATA.root}. Check the link. If it is right, the storage must allow this page to read it (a CORS rule: docs/SHARE_YOUR_DATA.md, Step 4).`, true);
+            : `Could not reach ${DATA.root}. Check the link. If it is right, the storage must allow this page to read it (a CORS rule: docs/SHARE_YOUR_DATA.md, Step 5).`, true);
           return;
         }
       }
