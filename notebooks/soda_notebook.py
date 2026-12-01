@@ -11,19 +11,18 @@ only the settings you edit and one call per section.
     soda.memory_check()                      # 3. memory before the slow step (only warns)
     soda.prepare_all()                       # 3. prepare.py, per dataset, into cache/
     soda.export_all()                        # 4. prepare.py export into export/, then catalog.py
-    soda.deid_check()                        # 5. deid.py check on export/
-    soda.sizes(); soda.preview(); soda.stop_preview()   # 6. look before you upload
-    soda.share(IS_THIS_DATA_PUBLIC)          # 7. the upload command and the link to share
-    soda.test_link()                         # 7. after the upload: can the SODA page read it?
+    soda.sizes(); soda.preview(); soda.stop_preview()   # 5. look before you upload
+    soda.share(IS_THIS_DATA_PUBLIC)          # 6. the upload command and the link to share
+    soda.test_link()                         # 6. after the upload: can the SODA page read it?
 
 It runs the same scripts with the same arguments as the command lines in docs/PREPARING_DATA.md:
-web/SpatialViewer/prepare.py, catalog.py, deid.py and static_serve.py. Finding the datasets is
+web/SpatialViewer/prepare.py, catalog.py and static_serve.py. Finding the datasets is
 batch.find_datasets (the same code as `prepare.py batch` and the desktop app) and what each folder
 is, is detect.py: there is no file finding of its own here.
 
 Only the standard library is imported at the top, so this module loads before setup() has
 checked the packages; detect.py and batch.py are imported when Section 2 runs. What one step
-leaves for the next (the datasets found, the prepare results, the sample ID check's answer) is
+leaves for the next (the datasets found, the prepare results) is
 kept in `state`.
 """
 import atexit
@@ -43,7 +42,7 @@ from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
 
 REPO = Path(__file__).resolve().parent.parent
-SV = REPO / "web" / "SpatialViewer"          # the scripts: prepare.py, catalog.py, deid.py, static_serve.py
+SV = REPO / "web" / "SpatialViewer"          # the scripts: prepare.py, catalog.py, static_serve.py
 PY = sys.executable                          # the same Python this notebook runs on
 if not (SV / "prepare.py").exists():
     raise FileNotFoundError("soda_notebook.py must stay in the notebooks/ folder of the SODA repository "
@@ -58,14 +57,14 @@ DEFAULT_KEY_FILE = Path(os.environ.get("SPATIALVIZ_KEY") or Path.home() / "priva
 # The settings (the notebook's Section 0 sets them) and what each step leaves for the next.
 state = SimpleNamespace(
     work=None, inputs=None, cache=None, export=None, cloud_url="",
-    key_file=DEFAULT_KEY_FILE, always_check_ids=False, soda_page=SODA_PAGE, title="", read_pass="",
+    key_file=DEFAULT_KEY_FILE, soda_page=SODA_PAGE, title="", read_pass="",
     tile_format="jpg", visium_bins="008um,016um", workers=8, markers={"visium": "", "proteomics": ""},
     rebuild=False, include_ids=True,
-    options={}, datasets=None, ready=None, results=None, deid_status=None, servers=[], link=None)
+    options={}, datasets=None, ready=None, results=None, servers=[], link=None)
 
 GROUP = {"tiff": "proteomics", "akoya": "proteomics", "visium": "transcriptomics",
          "xenium": "transcriptomics", "stereoseq": "transcriptomics", "cosmx": "transcriptomics", "merscope": "transcriptomics", "rnaseq": "scrnaseq", "geomx": "transcriptomics",
-         "anndata": "transcriptomics", "spatialdata": "transcriptomics", "omezarr": "proteomics"}   # picker headings (Section 7)
+         "anndata": "transcriptomics", "spatialdata": "transcriptomics", "omezarr": "proteomics"}   # picker headings (Section 6)
 HOW_SURE = {"certain": "certain", "ambiguous": "NOT SURE: pick one (see To do)",
             "incomplete": "recognised, but something is missing", "unknown": "not recognised"}
 # batch.py's messages speak of its command line; here the same things are OPTIONS, inputs/ and VISIUM_BINS
@@ -133,31 +132,31 @@ def _make_folders():
 
 
 def set_work(work, cloud_url=""):
-    """Section 0, Settings: WORK (inputs/, cache/ and export/ go inside) and CLOUD_URL (may stay empty until Section 7)."""
+    """Section 0, Settings: WORK (inputs/, cache/ and export/ go inside) and CLOUD_URL (may stay empty until Section 6)."""
     state.work = Path(work)
     state.cloud_url = cloud_url or ""
     _make_folders()
     print("work folder: ", state.work)
-    print("cloud folder:", state.cloud_url.strip().split("?", 1)[0] or "(not set yet: paste it before Section 7)")
+    print("cloud folder:", state.cloud_url.strip().split("?", 1)[0] or "(not set yet: paste it before Section 6)")
 
 
-def advanced(SODA_PAGE=SODA_PAGE, KEY_FILE=DEFAULT_KEY_FILE, ALWAYS_CHECK_IDS=False, TITLE="", READ_PASS="",
+def advanced(SODA_PAGE=SODA_PAGE, KEY_FILE=DEFAULT_KEY_FILE, TITLE="", READ_PASS="",
              TILE_FORMAT="jpg", VISIUM_BINS="008um,016um", WORKERS=8, MARKERS=None, REBUILD=False, INCLUDE_IDS=True):
     """Section 0, Advanced settings (optional). The defaults here are the notebook's defaults; see
     docs/ADVANCED.md, "Every notebook setting"."""
     _need_work()
-    state.soda_page, state.key_file, state.always_check_ids = SODA_PAGE, Path(KEY_FILE), ALWAYS_CHECK_IDS
+    state.soda_page, state.key_file = SODA_PAGE, Path(KEY_FILE)
     state.title, state.read_pass = TITLE, READ_PASS
     state.tile_format, state.visium_bins, state.workers = TILE_FORMAT, VISIUM_BINS, WORKERS
     state.markers = dict(MARKERS) if MARKERS is not None else {"visium": "", "proteomics": ""}
     state.rebuild, state.include_ids = REBUILD, INCLUDE_IDS
     _make_folders()
     key = state.key_file
-    print("key file:   ", key, "(found: Section 5 checks for sample IDs)" if key.exists()
-          else "(none: Section 5 skips the sample ID check)")
+    print("key file:   ", key, "(found)" if key.exists()
+          else "(none yet: made when a sample name is first replaced by a number)")
     if key.resolve().is_relative_to(state.work.resolve()) or key.resolve().is_relative_to(REPO.resolve()):
         print("WARNING: keep the key file outside the work folder and the repository.")
-    print("SODA page:  ", SODA_PAGE if SODA_PAGE.strip() and "<" not in SODA_PAGE else "(not set: Section 7 prints the link with a placeholder)")
+    print("SODA page:  ", SODA_PAGE if SODA_PAGE.strip() and "<" not in SODA_PAGE else "(not set: Section 6 prints the link with a placeholder)")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -454,36 +453,7 @@ def export_all():
 
 
 # ---------------------------------------------------------------------------------------------
-# 5. De-identification check
-# ---------------------------------------------------------------------------------------------
-def deid_check():
-    """Section 5: deid.py check on export/. With a key file (or ALWAYS_CHECK_IDS) it is a gate for Section 7;
-    without one it only warns."""
-    _need_work()
-    key = state.key_file
-    r = subprocess.run([PY, str(SV / "deid.py"), "check", str(state.export)], cwd=str(REPO),
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    found_clean = r.returncode == 0 and "[deid] clean" in r.stdout
-    if key.exists() or state.always_check_ids:
-        # this lab de-identifies: the check is a gate
-        print(r.stdout[-5000:] or r.stderr[-2000:])
-        clean = found_clean
-        state.deid_status = "clean" if clean else "not clean"
-        print("\nOK to upload." if clean else "\nNOT clean: fix the listed names before uploading. Section 7 stops until this says clean.")
-    else:
-        # no key file: the check still runs, but only warns (its patterns are one lab's ID formats)
-        state.deid_status = "skipped"
-        if found_clean:
-            print(f"Sample ID check: nothing found (no key file at {key}, so this is not a gate).")
-        else:
-            print(r.stdout[-5000:] or r.stderr[-2000:])
-            print(f"\nWARNING: the names above look like sample IDs. No key file at {key}, so this does not stop the upload.\n"
-                  "If your lab de-identifies samples, set KEY_FILE in the advanced settings, run that cell and this one again,\n"
-                  "and fix the names before uploading. If these are not sample IDs, carry on.")
-
-
-# ---------------------------------------------------------------------------------------------
-# 6. Look before you upload
+# 5. Look before you upload
 # ---------------------------------------------------------------------------------------------
 def folder_size(p):
     n = b = 0
@@ -495,7 +465,7 @@ def folder_size(p):
 
 
 def sizes():
-    """Section 6: files and GB per dataset in export/ (many hosts limit both)."""
+    """Section 5: files and GB per dataset in export/ (many hosts limit both)."""
     _need_work()
     tot_n = tot_b = 0
     for ds in sorted(p for p in state.export.iterdir() if p.is_dir()):
@@ -513,7 +483,7 @@ def free_port():
 
 
 def preview():
-    """Section 6: two small local servers, one for export/ (static_serve.py) and one for the viewer page,
+    """Section 5: two small local servers, one for export/ (static_serve.py) and one for the viewer page,
     and the links that open them. stop_preview() stops them."""
     _need_work()
     export = state.export
@@ -538,7 +508,7 @@ def preview():
 
 
 def stop_preview(quiet=False):
-    """Section 6: stop the servers preview() started."""
+    """Section 5: stop the servers preview() started."""
     for s in state.servers:
         s.terminate()
     state.servers = []
@@ -547,7 +517,7 @@ def stop_preview(quiet=False):
 
 
 # ---------------------------------------------------------------------------------------------
-# 7. Upload and share
+# 6. Upload and share
 # ---------------------------------------------------------------------------------------------
 def page_address(page):
     """The SODA page's index.html, or None when SODA_PAGE is not set."""
@@ -560,19 +530,13 @@ def page_address(page):
 
 
 def share(is_this_data_public):
-    """Section 7: needs the answer to "is this data public?" ("yes" or "no") and a clean (or skipped)
-    Section 5. Prints the upload command, THE LINK TO SHARE and the config.js lines. Runs and uploads nothing."""
+    """Section 6: needs the answer to "is this data public?" ("yes" or "no"). Prints the upload command,
+    THE LINK TO SHARE and the config.js lines. Runs and uploads nothing."""
     answer = {True: "yes", False: "no"}.get(is_this_data_public, str(is_this_data_public).strip().lower())
     if answer not in ("yes", "no"):
         raise ValueError('Answer the question first: set IS_THIS_DATA_PUBLIC = "yes" or "no" at the top of this cell.')
     mode = "public" if answer == "yes" else "private"
 
-    if state.deid_status is None:
-        raise RuntimeError("Run Section 5 (the de-identification check) first.")
-    if state.deid_status == "not clean":
-        raise RuntimeError("Section 5 found sample IDs. Fix them and run Section 5 again until it says clean.")
-    if state.deid_status == "skipped":
-        print("Note: the sample ID check was skipped (no key file). Read the labels and channel names yourself.\n")
     export = state.export
     if not (export / "datasets.json").exists():
         print("Note: export/ has no datasets.json. Run Section 4 to the end before uploading.\n")
@@ -770,9 +734,9 @@ def cors_test(link, origin, page, timeout=30):
 
 
 def test_link():
-    """Section 7, after the upload: read datasets.json and one gene pack the way the SODA page would, and
+    """Section 6, after the upload: read datasets.json and one gene pack the way the SODA page would, and
     print OK and THE LINK TO SHARE, or the exact setting to change."""
-    s = _need(state.link, "Run the cell above (Section 7, is this data public?) first.")
+    s = _need(state.link, "Run the cell above (Section 6, is this data public?) first.")
     if s.mode == "private" and not s.read_pass:
         print("Private data without a read pass: only your password-protected site can read the folder,")
         print("so this test cannot. Set the CORS rule for your site's address as in deploy/azure/README.md.")

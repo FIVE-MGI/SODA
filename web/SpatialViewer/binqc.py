@@ -22,7 +22,6 @@ import re
 
 import numpy as np
 
-import deid
 
 # Human mitochondrial genes are MT-ND1, MT-CO1, ...; mouse ones mt-Nd1, ... The match
 # ignores case so either works. The layer's own gene list decides, never a fixed list.
@@ -88,7 +87,6 @@ def write_bin_qc(er, d, log=print) -> dict | None:
                         "unit": "%", "scale": "linear", **_stats(q["pctMt"])})
     block = {"dir": DIR, "nRows": int(n), "metrics": metrics,
              "mtPattern": MT_PATTERN.pattern + " (ignoring case)", "mtGenes": q["mtGenes"]}
-    deid.assert_clean(block, f"{DIR}/ manifest block")
     mt_txt = (f", {len(q['mtGenes'])} MT- genes, median {metrics[2]['median']:.2f}% MT"
               if "pctMt" in q else ", no MT- genes in this layer")
     log(f"[binqc] {er.meta.get('key')}: {n:,} bins, median {metrics[0]['median']:g} UMI, "

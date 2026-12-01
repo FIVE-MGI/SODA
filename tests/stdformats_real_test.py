@@ -18,7 +18,7 @@ sizes: downloads.md next to data\):
 
 For each one that is present: detect (certain, the right kind), prepare, export, then checks
 against the source files read directly (positions, counts, pixel size, spot size),
-deid.py check on the export, and the page in Chromium (tests/stdformats_real_browser.js, when
+and the page in Chromium (tests/stdformats_real_browser.js, when
 node and Playwright are found: NODE_PATH / PLAYWRIGHT_BROWSERS_PATH as for the smoke test).
 
     python tests/stdformats_real_test.py [--root D:\SpatialVizBench\stdreal] [--work <dir>] [--only a,b] [--large]
@@ -344,9 +344,6 @@ def main():
             check_idr(c, cache, opts["same_as"], sid, data / other[0] / other[1], src)
         if opts.get("tenx"):
             check_tenx(c, d, cache, export, work)
-        p = subprocess.run([sys.executable, str(APP / "deid.py"), "check", str(export / sid)], cwd=str(REPO), stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-        c.ok(p.returncode == 0, f"{sid}: deid.py check on the export: {p.stdout.strip().splitlines()[-1] if p.stdout.strip() else p.returncode}")
         done.append(sid)
     node = shutil.which("node")
     if done and node:

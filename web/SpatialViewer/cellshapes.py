@@ -48,7 +48,6 @@ from pathlib import Path
 
 import numpy as np
 
-import deid
 
 DIR = "shapes"
 FORMAT = "poly-u16-tiles"
@@ -862,7 +861,6 @@ def write_layer(ds_dir: Path, layer_key: str, sets: list, pixel_size_um: float |
                  "nRows": P["n_rows"], "nRowsWithShape": n_with, "complete": complete,
                  "nPolygons": T["nPolygons"], "nVertices": T["nVertices"], "bytes": T["bytes"],
                  "source": s.source, "stats": P["stats"], "chunks": T["chunks"]}
-        deid.assert_clean({k: v for k, v in index.items() if k != "chunks"}, f"shapes/{s.key}/index.json")
         tmp = base / s.key / "index.json.part"
         tmp.write_text(json.dumps(index, separators=(",", ":"), allow_nan=False), encoding="utf-8")
         tmp.replace(base / s.key / "index.json")

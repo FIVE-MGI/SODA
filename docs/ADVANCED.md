@@ -5,10 +5,9 @@ The [quick start in the README](../README.md#quick-start) and
 everything past that: other places for the data and the page, a password, your own names and
 colours, the notebook's settings, your own clusters, marker lists, the code, and a batch run
 over many datasets. Most people prepare their data in the browser (the **Prepare** tab); the
-notebook and the command line here are the Python way, for batches, your own marker files,
-the `deid.py` check and the paper's exact numbers.
-Each section is short
-and links to the full reference.
+notebook and the command line here are the Python way, for batches, your own marker files
+and the paper's exact numbers.
+Each section is short and links to the full reference.
 
 1. [Other places for your data and the page](#1-other-places-for-your-data-and-the-page)
 2. [Private data with a password](#2-private-data-with-a-password)
@@ -30,7 +29,7 @@ The main way (data in your cloud storage, the page as your own copy of SODA on G
 
 To look at an export before anything is uploaded, the easiest way is **Open a folder on this
 computer** on any SODA page ([REFERENCE.md](REFERENCE.md#look-at-an-export-on-your-own-computer)):
-no Python, nothing uploaded. With Python (the notebook's Section 6 does this for you), from the
+no Python, nothing uploaded. With Python (the notebook's Section 5 does this for you), from the
 repository folder with the environment active:
 
 ```bash
@@ -150,17 +149,16 @@ Section 0. Run that cell even if you change nothing.
 | Setting | Default | What it does |
 |---|---|---|
 | `WORK` | `D:\SODA_work` | one folder on a big disk; `inputs/`, `cache/` and `export/` go inside. Plan for 2-3 times the size of your raw files |
-| `CLOUD_URL` | empty | your cloud folder's address, without any key or `?sv=...` pass. Needed before Section 7 |
-| `KEY_FILE` | the file named by the `SPATIALVIZ_KEY` environment variable, else `sample_id_key.csv` in `private/soda/` in your home folder | the de-identification key. Keep it outside `WORK` and the repository; never upload it. Section 5 checks for sample IDs only when it exists |
-| `ALWAYS_CHECK_IDS` | `False` | `True` runs the sample ID check even without a key file |
-| `SODA_PAGE` | `"https://sidolans01.mgifive.org/SODA-examples/"` | the address of the SODA page your link opens and `test_link()` tests against: your own site's address (`https://<you>.github.io/<copy>/SODA/`), or the FIVE lab's examples page for a `?data=` link. Section 7 builds the link from it |
+| `CLOUD_URL` | empty | your cloud folder's address, without any key or `?sv=...` pass. Needed before Section 6 |
+| `KEY_FILE` | the file named by the `SPATIALVIZ_KEY` environment variable, else `sample_id_key.csv` in `private/soda/` in your home folder | the de-identification key. Keep it outside `WORK` and the repository; never upload it |
+| `SODA_PAGE` | `"https://sidolans01.mgifive.org/SODA-examples/"` | the address of the SODA page your link opens and `test_link()` tests against: your own site's address (`https://<you>.github.io/<copy>/SODA/`), or the FIVE lab's examples page for a `?data=` link. Section 6 builds the link from it |
 | `TITLE` | empty | the name of the whole collection at the top of the page (passed to `catalog.py`); empty keeps the title already in `datasets.json` |
 | `READ_PASS` | empty | private folder only: a read-only pass (Azure SAS, starts with `sv=`), added to the link. Never a write pass |
 | `TILE_FORMAT` | `"jpg"` | image tiles as JPEG (several times smaller) or `"png"` (lossless, for exact intensities) |
 | `VISIUM_BINS` | `"008um,016um"` | the Visium HD bin sizes to keep. Add `002um` for the 2 µm layer (very large) |
 | `WORKERS` | `8` | how many tile writers run at once during the export |
 | `MARKERS` | `{"visium": "", "proteomics": ""}` | marker lists for suggested cluster names (see [section 6](#6-marker-lists-for-suggested-names)); empty uses the general list. `"visium"` is the gene list (Visium, Xenium, CosMx, MERSCOPE, Stereo-seq, GeoMx), `"proteomics"` the protein list (multichannel protein images) |
-| `INCLUDE_IDS` | `True` | the barcode / cell id lists (`expr/<layer>/ids.txt.gz`) in the export, checked for sample IDs; `False` passes `--no-ids` and writes none (see [below](#barcode-and-cell-id-lists)) |
+| `INCLUDE_IDS` | `True` | the barcode / cell id lists (`expr/<layer>/ids.txt.gz`) in the export; `False` passes `--no-ids` and writes none (see [below](#barcode-and-cell-id-lists)) |
 | `REBUILD` | `False` | `True` prepares datasets again even when `cache/<id>/` has them; also delete `export/<id>/`, or old tiles stay |
 
 Two more, outside Section 0:
@@ -173,7 +171,7 @@ Two more, outside Section 0:
   `region`, `coordinate_system`, `image_element`, `points` and `no_user_clusters`, the
   `prepare.py` options of the same names
   ([PREPARING_DATA.md](PREPARING_DATA.md#standard-formats-spatial-anndata-ome-zarr-spatialdata)).
-- **`IS_THIS_DATA_PUBLIC`** (Section 7): `"yes"` or `"no"`. The cell stops until you answer.
+- **`IS_THIS_DATA_PUBLIC`** (Section 6): `"yes"` or `"no"`. The cell stops until you answer.
 
 The same steps without the notebook, one command each:
 [PREPARING_DATA.md](PREPARING_DATA.md). All of them for a whole folder in one command:
@@ -186,16 +184,13 @@ holds each layer's barcodes or cell ids in `expr/<layer>/ids.txt.gz` (one per bi
 row order), which the viewer's *Save barcodes (CSV)* reads. This holds for the Prepare tab,
 `prepare.py export`, `prepare.py batch` and the notebook.
 
-- **They are checked for sample IDs.** Before a list is written, `deid.py`'s sample-ID patterns run
-  over every id; for Visium / Visium HD, Xenium, CosMx, MERSCOPE and Stereo-seq each id must also
-  match the instrument's own id format in full (so a merge prefix such as `S1_`, or a sample name
+- **They are checked against the instrument's id format.** For Visium / Visium HD, Xenium, CosMx,
+  MERSCOPE and Stereo-seq each id must match the instrument's own id format in full (so a merge prefix such as `S1_`, or a sample name
   glued to a barcode, fails). A layer that fails gets no list, a `***` line in the export log says
   why (the layer, the reason and how many ids, never an id), and the export goes on. AnnData and
-  SpatialData ids (obs names) have no format check: only the sample-ID patterns guard them.
-  The Prepare tab checks the instrument's id format only, not `deid.py`'s patterns.
-- **You are responsible for what you publish.** The checks know only the ID patterns in
-  `deid.py` (edit `_ID` there for your lab, [DEIDENTIFICATION.md](DEIDENTIFICATION.md)) and the
-  formats above. Read your ids before you share a public link.
+  SpatialData ids (obs names) have no format check.
+- **You are responsible for what you publish.** The check knows only the
+  formats above ([DEIDENTIFICATION.md](DEIDENTIFICATION.md)). Read your ids before you share a public link.
 - **To turn them off:** `prepare.py export ... --no-ids`, `prepare.py batch ... --no-ids` (also
   `SODA prepare ... --no-ids`), `INCLUDE_IDS = False` in the notebook's advanced settings, or
   **Barcode / cell id files**: **off** under **More options** in the Prepare tab. An export made without
@@ -379,8 +374,6 @@ When you change the page:
 
 - `index.html` loads each file with `?v=...` after its name (a date and a letter). Change
   that part when you change the file, so browsers fetch the new copy instead of an old one.
-- Use only unsigned typed arrays in the page code. `deid.py check` reads the names of the
-  signed ones as sample IDs and stops the upload.
 - `index.html` allows scripts only from the page's own site and `cdn.jsdelivr.net` (its
   Content-Security-Policy line). A library from anywhere else needs that line changed. The two
   outside libraries are pinned by version and SHA-384 in `libs.js`.
@@ -392,7 +385,7 @@ When you change the page:
 
 ## 8. Many datasets at once, without the notebook
 
-`prepare.py batch` does what the notebook's Sections 2 to 5 do, for a whole folder, in one
+`prepare.py batch` does what the notebook's Sections 2 to 4 do, for a whole folder, in one
 command. Use it on a server, in a scheduled job, or for a folder of many datasets.
 
 ```bash
@@ -432,12 +425,9 @@ python web/SpatialViewer/prepare.py batch --src D:/SODA_work/inputs --out D:/SOD
   process, so one that fails or runs out of memory does not stop the others.
 - Run the same command again after a fix. A dataset already in the export folder is skipped,
   and one already in the cache is not prepared again. `--rebuild` does them again (delete
-  `export/<id>/` first, or old tiles stay). `--only id1,id2` runs just those. `--dry-run`
+  `export/<id>/` first, or old tiles stay). `--only id1,id2` runs only those. `--dry-run`
   shows what would run and writes nothing.
-- At the end it writes `datasets.json` (`catalog.py`; `--title` names the collection) and runs
-  the sample ID check on the export and on its own logs. With a key file (`--key`,
-  `SPATIALVIZ_KEY`, or the notebook's default place) the check is a gate, as in the notebook.
-  Without one it only warns.
+- At the end it writes `datasets.json` (`catalog.py`; `--title` names the collection).
 - The notebook's export settings: `--fmt` (default `jpg`), `--bins`, `--workers`,
   `--markers-genes`, `--markers-proteins`.
 
@@ -445,8 +435,7 @@ python web/SpatialViewer/prepare.py batch --src D:/SODA_work/inputs --out D:/SOD
 the export, as it holds local paths): `batch_<date>_<time>.md`, a table to read, and the same
 as `.json` and `.csv`. One row per dataset, then the last lines of each failure's error and
 what to add for each skipped one. Each step's full output is in `<id>_prepare.log` and
-`<id>_export.log`. Anything that looks like a sample ID is written as `[sample ID]`, and a
-folder whose name looks like one is skipped (rename it). A failed dataset's note is the last error
+`<id>_export.log`. A failed dataset's note is the last error
 line of its step; one that ran out of memory says so ("ran out of memory - try fewer datasets at
 once, or a computer with more RAM"). A dataset is only taken as done when its `manifest.json` is
 there, and prepare and export remove the old one when they start, so one that fails part-way is
@@ -459,8 +448,7 @@ done again on the next run.
 | bx_two_runs | merscope (cells+molecules) | skipped |  |  |  | not sure: ... a choice is open: 2 folders hold cell_by_gene + cell_metadata (segmentation runs); which one? |
 
 **Exit code:** 0 when nothing failed (skipped datasets are listed, not errors), 1 when a
-dataset or `catalog.py` failed, 2 when there was nothing to do or an option was wrong, 3 when
-the sample ID check is a gate and found something.
+dataset or `catalog.py` failed, 2 when there was nothing to do or an option was wrong.
 
 **Memory.** `--jobs` (default 1) runs that many datasets at once, and each needs its own
 memory: small datasets under 1 GB (a CosMx slide's counts 0.76 GB), whole-section data such

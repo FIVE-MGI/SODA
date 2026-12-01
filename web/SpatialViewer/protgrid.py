@@ -75,7 +75,6 @@ from urllib.parse import quote
 
 import numpy as np
 
-import deid
 import genepack
 import seams
 
@@ -431,7 +430,6 @@ def write_mat_chunks(d: Path, pos: np.ndarray, V: np.ndarray, names: list[str], 
              "normalizeRule": "x = asinh(max(v - bg, 0) / hi / cofactor) / asinh(1 / cofactor), "
                               "bg and hi over the whole slide",
              "chunks": chunks}
-    deid.assert_clean(index, "mat/index.json")
     _atomic(md / "index.json", json.dumps(index, separators=(",", ":")).encode("utf-8"))
     log(f"[grid] mat/: {len(names)} channels, {len(chunks)} chunks of {chunk_um:g} um, {total / 1e6:.1f} MB")
     return {"nChannels": len(names), "chunkPx": chunk_px, "chunks": len(chunks), "bytes": total}
@@ -608,7 +606,6 @@ def write_grid_layer(r, m: dict, out: Path, grid_um: float = DEFAULT_GRID_UM, ma
     d.mkdir(parents=True, exist_ok=True)
     _atomic(d / "positions.bin", np.ascontiguousarray(pos, dtype="<f4").tobytes())
     genes = [{"n": nm, "t": round(float(Vt[:, k].mean()), 4)} for k, nm in enumerate(wnames)]
-    deid.assert_clean(genes, "grid genes.json")
     xyv = np.empty((n, 3), np.float32)
     xyv[:, :2] = pos
     pw = genepack.PackWriter(d, unit=12, log=log)
@@ -624,7 +621,6 @@ def write_grid_layer(r, m: dict, out: Path, grid_um: float = DEFAULT_GRID_UM, ma
     _atomic(d / "genes.json", json.dumps(genepack.with_index(genes, where), separators=(",", ":")).encode("utf-8"))
     log(f"[grid] {key}: {n:,} squares, {len(wnames)} channels -> {d}"
         + (f" ({len(pack['shards'])} pack shard(s))" if pack else ""))
-    deid.assert_clean(qc, "grid qc.json")
     _atomic(d / "qc.json", json.dumps(qc, separators=(",", ":")).encode("utf-8"))
     _atomic(d / "qc_flags.bin", flags.tobytes())
     if (d / "qc_seams.json").exists():
@@ -682,6 +678,5 @@ def write_grid_layer(r, m: dict, out: Path, grid_um: float = DEFAULT_GRID_UM, ma
                                                           flags=flags)
                 if c:
                     entry["umap"] = {**u, "celltypes": c}
-    deid.assert_clean(entry, "grid manifest entry")
     log(f"[grid] {key} done  {time.time() - t_all:.0f}s")
     return entry

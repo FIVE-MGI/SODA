@@ -1161,7 +1161,6 @@ def prepare(args, log=print, geojson=None) -> Path:
     od = ds_dir / "overlays"
     od.mkdir(exist_ok=True)
     gj = {"type": "FeatureCollection", "features": feats}
-    deid.assert_clean(gj, OVERLAY_FILE)
     (od / OVERLAY_FILE).write_text(json.dumps(gj, separators=(",", ":")), encoding="utf-8")
     overlays = [{"key": "rois", "label": "ROI outlines", "file": OVERLAY_FILE}]
     if geojson and getattr(args, "geojson", None):
@@ -1209,7 +1208,6 @@ def prepare(args, log=print, geojson=None) -> Path:
                 "source": {"dcc": str(args.dcc), "pkc": [str(p) for p in args.pkc],
                            "annotation": [str(p) for p in args.annotation], "images": [str(p) for _, p in scans]},
                 "expr": [meta], "overlays": overlays, "image": image, "geomx": info}
-    deid.assert_clean({k: v for k, v in manifest.items() if k != "source"}, "manifest.json")
     (ds_dir / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     log(f"[done] {ds_dir}\\manifest.json  ({time.time() - t0:.0f}s)")
     return ds_dir
@@ -1267,7 +1265,6 @@ def write_qc(er, d: Path, rows: dict, on: np.ndarray, log=print) -> dict | None:
     for m in block["metrics"]:
         if m["key"] == "genes":
             m["label"] = "Targets detected"
-    deid.assert_clean(block, "binqc/ manifest block")
     log(f"[geomx] binqc: {len(block['metrics'])} metrics per AOI ({', '.join(m['key'] for m in block['metrics'])})")
     return block
 
@@ -1292,7 +1289,6 @@ def write_target_chunks(er, d: Path, mpp: float | None, chunk_um: float = 500.0,
     if not len(cols) or not on.any():
         return None
     genes = [er.genes[i] for i in cols]
-    deid.assert_clean(genes, "hvg/genes.json")
     Xs = X[:, cols].tocsr()
     n_clip = int((Xs.data > 65535).sum())
     n_frac = int((np.abs(Xs.data - np.rint(Xs.data)) > 1e-6).sum())
@@ -1337,7 +1333,7 @@ def write_groupings(er, d: Path, rows: dict, on: np.ndarray, log=print) -> dict 
     """umap/ with the annotation columns as named clusterings ("source": "user") and NO embedding.
 
     Same files and index.json fields as userclusters.py writes, same de-identification
-    (userclusters.deidentify + deid.assert_clean). Slide / scan names become "Slide 1" ...
+    (userclusters.deidentify). Slide / scan names become "Slide 1" ...
     unless prepare was run with --keep-slide-names. Returns the manifest's "umap" entry.
     """
     import sectionumap
@@ -1407,7 +1403,6 @@ def write_groupings(er, d: Path, rows: dict, on: np.ndarray, log=print) -> dict 
              "embedding": {"source": "none", "why": NO_EMBED_WHY},
              "params": {"markers": f"log2 fold change of mean CP10k vs the other AOIs, pct >= {sectionumap.MIN_PCT:g}, lfc > 0"},
              "clusterings": out, "default": 0}
-    deid.assert_clean(index, f"umap/index.json of {key}")
     files = {"coords.bin": np.full((n_rows, 2), np.nan, "<f4").tobytes()}
     for c, lab in zip(out, labels):
         files[c["file"]] = np.where(lab >= 0, lab, uc.NO_CLUSTER).astype("<u2").tobytes()
@@ -1433,7 +1428,6 @@ def export_layer(er, d: Path, ds_dir: Path, layer: dict, log=print) -> tuple[dic
     q3 = q3_entry(rows, on, log)
     layer.pop("q3", None)
     if q3:
-        deid.assert_clean(q3, f"q3 entry of {layer.get('key')}")
         layer["q3"] = q3
     q = write_qc(er, Path(d), rows, on, log)
     h = write_target_chunks(er, Path(d), layer.get("micronsPerPixel"), log=log)

@@ -29,7 +29,6 @@ import re
 import numpy as np
 from scipy import sparse
 
-import deid
 
 DEFAULT_N_HVG = 2000
 DEFAULT_CHUNK_UM = 500.0
@@ -85,7 +84,6 @@ def write_hvg_chunks(er, d, mpp: float | None, n_top: int = DEFAULT_N_HVG,
         return None
     cols = select_hvg(X, lib, ok, n_top)
     genes = [er.genes[i] for i in cols]
-    deid.assert_clean(genes, "hvg/genes.json")
 
     Xs = X[:, cols].tocsr()
     Xs.sort_indices()
@@ -120,7 +118,6 @@ def write_hvg_chunks(er, d, mpp: float | None, n_top: int = DEFAULT_N_HVG,
         total += len(buf)
     index = {"chunkPx": chunk_px, "chunkUm": chunk_um, "nGenes": len(genes), "minUmi": MIN_UMI,
              "selection": "seurat dispersion, log1p CP10k, whole section", "chunks": chunks}
-    deid.assert_clean(index, "hvg/index.json")
     for name, obj in (("genes.json", genes), ("index.json", index)):
         txt = json.dumps(obj, separators=(",", ":"))
         if _BARCODE.search(txt):

@@ -24,7 +24,7 @@ Before you start you need:
 - An Azure subscription where you may create a storage account and a Static Web App.
 - A GitHub account. The Static Web App deploys from your fork of this repository.
 - Exported datasets (made by the Prepare tab or `prepare.py export`, see [docs/PREPARING_DATA.md](../../docs/PREPARING_DATA.md))
-  that you have checked with `deid.py check` (see [docs/DEIDENTIFICATION.md](../../docs/DEIDENTIFICATION.md)).
+  that you have read through for patient and sample identifiers (see [docs/DEIDENTIFICATION.md](../../docs/DEIDENTIFICATION.md)).
 - One upload tool: [AzCopy](https://learn.microsoft.com/azure/storage/common/storage-use-azcopy-v10)
   (command line, best for many files) or
   [Azure Storage Explorer](https://azure.microsoft.com/products/storage/storage-explorer/) (graphical).
@@ -302,7 +302,7 @@ shows the image. If it stays blank, open the browser's developer console (F12):
 - **Cut off all access immediately:** rotate the storage key in the portal (Access keys →
   Rotate key) and put the new key into `STORAGE_KEY`. Every token made with the old key
   stops working.
-- **Add a dataset:** export it, run `deid.py check`, upload the `<id>` folder, add one line
+- **Add a dataset:** export it, read its labels, upload the `<id>` folder, add one line
   to `config.js`, commit, push.
 - **Project description:** the page's "Read more about this project" box loads
   `about.html` from the top of the container (behind the same password). Upload one if

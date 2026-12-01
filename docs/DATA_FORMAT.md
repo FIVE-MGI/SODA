@@ -18,8 +18,8 @@ General rules:
 - A **row** means a position in `expr/<key>/positions.bin`. `region.bin`, `binqc/`, `hvg/`
   and `umap/` all refer to bins by row. No file contains a barcode, except `ids.txt.gz`, which
   `prepare.py export` writes **by default** (`--no-ids` leaves it out, see below), as Loupe Browser,
-  Xenium Explorer and Vitessce keep barcodes. A layer's list is written only when no id looks like a
-  sample ID and, for the platforms with a known id format, every id matches it in full; otherwise
+  Xenium Explorer and Vitessce keep barcodes. A layer's list is written only when, for the
+  platforms with a known id format, every id matches it in full; otherwise
   that layer's list is left out with a message that names the layer and how many ids failed
   without printing any of them, and the export goes on. The data owner is responsible for what is
   published.
@@ -206,7 +206,7 @@ The viewer reads it for "Save barcodes (CSV)" in Export shapes, and to match a r
 the bins in "Your own results" (Analyze tab, More options; [ADVANCED.md](ADVANCED.md#load-your-own-results-in-the-viewer-no-new-export));
 without it both say how to add one. A host that unpacks `.gz` files itself is fine: the viewer reads the text either way.
 
-Before anything is written, every layer's ids pass two gates (layerids.py). By default a layer that fails
+Before anything is written, every layer's ids pass a gate (layerids.py). By default a layer that fails
 gets no list (a `***` line in the export log says why) and the other layers keep theirs; with `--ids` or
 `prepare.py ids` one failed layer means no list for any layer of the dataset and the command stops. The
 checks catch the usual mistakes; **the data owner is responsible for what they publish.**
@@ -229,11 +229,7 @@ checks catch the usual mistakes; **the data owner is responsible for what they p
    names of an AnnData or SpatialData table, ...) have no format check: their ids only must not hold a line
    break or another control character (one id per line must stay one row). To hold such ids to a format,
    add one to `FORMATS` in `layerids.py` ([ADVANCED.md](ADVANCED.md#barcode-and-cell-id-lists)).
-2. **Sample-ID patterns.** `deid.find_ids` over the whole list, for every platform, as for every other file.
-
-A message prints the layer, the platform, the format and the count of failing ids, never an id. `deid.py
-check` also reads `ids.txt.gz` (any `.gz` that unpacks to text) and reports a hit there as file and line
-only.
+A message prints the layer, the platform, the format and the count of failing ids, never an id.
 
 Size, measured on small synthetic test data: 8 µm bins 13,291 rows 35.1 kB (2.64 bytes per row), 16 µm
 bins 3,388 rows 8.5 kB (2.50 B/row), Xenium cells 838 rows 2.3 kB (2.69 B/row). As plain text a Visium HD
@@ -710,7 +706,7 @@ and `shapes/<set>/`. What differs:
   HD bin size (`016um`) as for Space Ranger output.
 - Per-row id lists (`ids.txt.gz`, by default): `platform: "visium"` layers are held to the Visium
   spot barcode format; the `anndata` and `spatialdata` platforms have no id format, so their obs
-  names are written when none looks like a sample ID (and none holds a line break).
+  names are written when none holds a line break.
 - The file's own `obs` clusterings and `X_umap` are kept in the cache (`userobs/<key>/obs.csv`,
   `umap.csv`, and the manifest's `userObs` list) and attached at export as your own clusters
   (`source: "user"` in `umap/index.json`). `userObs` and `userobs/` stay in the cache: the
@@ -948,9 +944,8 @@ normalises them), otherwise `expression (as provided)`. Genes expressed in no ce
 skipped; in streaming mode (`.h5ad` files over 2 GB) genes in fewer than 3 cells are
 skipped too.
 
-Column names, category values, the label and the id pass through de-identification
-before they are written (see [DEIDENTIFICATION.md](DEIDENTIFICATION.md)). Cell barcodes
-are never written.
+Do not put patient or sample identifiers in column names, category values, the label or the
+id (see [DEIDENTIFICATION.md](DEIDENTIFICATION.md)). Cell barcodes are never written.
 
 ## `about.html` (optional)
 

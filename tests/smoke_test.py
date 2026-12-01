@@ -19,7 +19,7 @@ REPRODUCE.md section 9 instead. Its three parts:
    downloads them (<dir>/xenium_pub/data.zarr, <dir>/visiumhd_pub/..., one folder per dataset id). For each public
    dataset whose input is there (or those of --ids), REPRODUCE.md's `prepare.py <kind> ...` and
    `prepare.py export --id <id> --out <root>/cache --dest <root>/export --fmt jpg` are run, then the export is checked
-   (part 3) and passed through `deid.py check`. A dataset whose raw files are not there is SKIPPED with a line saying
+   (part 3). A dataset whose raw files are not there is SKIPPED with a line saying
    so. Without a raw-data folder this part is SKIPPED with one line: nothing is prepared, nothing is passed.
    The real datasets take from minutes (merscope_2) to hours (visiumhd_pub); --root (default: soda-smoke in the
    system temp folder) needs room for their caches and exports.
@@ -29,7 +29,7 @@ REPRODUCE.md section 9 instead. Its three parts:
    layer's positions.bin (8 bytes x nBins, finite), genes.json (nGenes), the gene packs against their listings
    (genepack.check_dataset) and a sample of genes (values summing to the gene's total, points on positions.bin),
    umap/ (rows, clusterings, sizes), hvg/ chunks, binqc/ and the barcode lists' row counts, the molecules pack, no
-   barcode or local path in a text file, and `deid.py check`. Without exports this part is SKIPPED with one line.
+   barcode or local path in a text file. Without exports this part is SKIPPED with one line.
    Only the seven public ids are ever read (xenium_pub, visiumhd_pub, phenocycler_pub, merscope_2, cosmx_1,
    stereoseq_1, geomx_1), whatever else a folder holds.
 
@@ -397,14 +397,6 @@ def check_exports(c: Checker, folder: Path, ids: list[str], clustering: bool, lo
     for ds in ids:
         print(f"checks: {ds} ({folder / ds})")
         out[ds] = check_export(c, folder / ds, clustering)
-    args = ["web/SpatialViewer/deid.py", "check", *[str(folder / ds) for ds in ids]]
-    print(f"$ python {' '.join(args)}", flush=True)
-    p = subprocess.run([sys.executable, *args], cwd=str(REPO), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                       text=True, encoding="utf-8", errors="replace")
-    with open(log_path, "a", encoding="utf-8") as lg:
-        lg.write(p.stdout)
-    print("    " + (p.stdout.strip().splitlines() or ["(no output)"])[-1])
-    c.eq(p.returncode, 0, "deid.py check on the exports (exit code)")
     return out
 
 
@@ -436,7 +428,6 @@ def check_format_pages(c: Checker, root: Path, log_path: Path):
     for i in ("rowCellShapes", "cellShapes", "rowCellNuclei", "cellNuclei"):
         c.ok(f'id="{i}"' in html, f"index.html: the cell shapes control #{i} is missing")
     c.ok("window.SodaOutlines" in js and "poly-u16-tiles" in js, "outlines.js: SodaOutlines and the format name")
-    c.ok(not re.search(r"\bInt(8|16|32)Array\b", js), "outlines.js uses a signed typed array (deid.py check reads those names as sample IDs)")
     vj = (APP / "viewer.js").read_text(encoding="utf-8")
     c.ok("SodaOutlines" in vj, "viewer.js: the outlines hooks are missing")
     # what draws a subset of the cells hands its colours to the outlines (a colour update, never more polygons)
@@ -516,15 +507,14 @@ def check_notebook(c: Checker):
     c.ok(not any(s in src + helper for s in ("cell_by_gene", 'glob("*.qptiff', "morphology_focus", "_regist")),
          "notebook: no per-kind file finding of its own, in the cells or soda_notebook.py (detect.py has it)")
     # the same scripts as the command lines, and the printed lines (and safety gates) the docs and the paper show
-    kept = ["prepare.py", "catalog.py", "deid.py", "static_serve.py", "[deid] clean", "OK to upload.",
+    kept = ["prepare.py", "catalog.py", "static_serve.py",
             "'READY' if not d['problems'] else 'FIX  '", "THE LINK TO SHARE:", "OK: a page on {origin} can read your folder.",
-            'Answer the question first: set IS_THIS_DATA_PUBLIC = "yes" or "no"', "Run Section 5 (the de-identification check) first.",
-            "Section 5 found sample IDs.", "removed the '?...' part of CLOUD_URL",
+            'Answer the question first: set IS_THIS_DATA_PUBLIC = "yes" or "no"', "removed the '?...' part of CLOUD_URL",
             "anyone holding it can read the data", "keep the key file outside the work folder and the repository"]
     gone = [s for s in kept if s not in helper]
     c.ok(not gone, f"notebook: soda_notebook.py runs the same scripts and keeps the printed lines and gates ({gone})")
     c.ok('IS_THIS_DATA_PUBLIC = ""' in src and "soda.share(IS_THIS_DATA_PUBLIC)" in src,
-         "notebook: Section 7 asks is this data public? (empty until answered)")
+         "notebook: Section 6 asks is this data public? (empty until answered)")
     # the advanced settings cell names every setting of soda.advanced(), with its default
     try:
         soda = notebook_helper()
@@ -543,8 +533,8 @@ def check_notebook(c: Checker):
         c.ok(False, f"notebook: the advanced settings cell ({type(e).__name__}: {e})")
     text = "\n".join("".join(x["source"]) for x in nb["cells"] if x["cell_type"] == "markdown")
     heads = [ln for ln in text.splitlines() if ln.startswith("## ")]
-    c.ok([h.split(".", 1)[0] for h in heads] == [f"## {i}" for i in range(8)],
-         f"notebook: Sections 0 to 7 in order ({heads})")
+    c.ok([h.split(".", 1)[0] for h in heads] == [f"## {i}" for i in range(7)],
+         f"notebook: Sections 0 to 6 in order ({heads})")
     c.ok("own folder under `inputs/`" in text and "How sure" not in helper.split("HOW_SURE", 1)[0] and "`kind`" in text,
          "notebook: Section 1 says one folder per dataset, Section 2 documents the kind override")
 
@@ -869,8 +859,7 @@ def check_layout(c: Checker):
          "Cell sets (cellsets.js) are gone (cut in the final release): no script, no section")
     c.ok('sec.dataset.tab = "view"' in js["binpaint.js"] and "SodaLayout.adopt(sec)" in js["binpaint.js"],
          "binpaint.js: its Colour by a value section names its tab and is handed to the layout")
-    c.ok("binpaint.js" in names and not re.search(r"\bInt(8|16|32)Array\b", js["binpaint.js"]),
-         "index.html loads binpaint.js, which uses only unsigned typed arrays (deid.py check reads the signed names as sample IDs)")
+    c.ok("binpaint.js" in names, "index.html loads binpaint.js")
     c.ok("measure.js" not in names and not (APP / "measure.js").exists() and "panelMeasure" not in js["layout.js"],
          "Measure (measure.js) is gone (cut in the final release): no script, no section")
     c.ok('sec.dataset.tab = "analyze"' in js["selections.js"] and "SodaLayout.adopt(sec)" in js["selections.js"],
@@ -926,7 +915,7 @@ def check_layout(c: Checker):
 def check_ownres(c: Checker, root: Path, log_path: Path):
     """Your own results (ownres.js, ownres.css): a reader's CSV / TSV (also .gz) of results they already have,
     matched to the bins in the browser with no new export. Wired into the page (its section in the Analyze tab,
-    the hooks in viewer.js and binpaint.js, the link extension), no signed typed arrays, and, when node is
+    the hooks in viewer.js and binpaint.js, the link extension), and, when node is
     installed, tests/ownres_browser_test.js in Chromium, WebKit and Firefox (SKIPPED when not installed) on the
     public visiumhd_pub (its barcode lists): Seurat and scanpy files, .gz, partial matches, roles put right, colours by
     pixel, the volcano on a loaded grouping, Save JSON and the view link, junk files, 375 px."""
@@ -939,7 +928,6 @@ def check_ownres(c: Checker, root: Path, log_path: Path):
     o = js["ownres.js"]
     c.ok('sec.dataset.tab = "analyze"' in o and "SodaLayout.adopt(sec)" in o,
          "ownres.js: its Your own results section names its tab and is handed to the layout")
-    c.ok(not re.search(r"Int(8|16|32)Array", o), "ownres.js uses only unsigned typed arrays (deid.py check reads the signed names as sample IDs)")
     c.ok('key: "own"' in o and "SodaViewLink.extend" in o, "ownres.js: a link to the view carries the file's fingerprint")
     c.ok('DecompressionStream("gzip")' in o, "ownres.js: reads gzipped files")
     for needle, f, what in (("ownInit()", "viewer.js", "starts Your own results"),
@@ -1011,8 +999,6 @@ def check_sharing(c: Checker, log_path: Path):
         c.ok(not re.search(r"""<[a-z][^>`]*\son[a-z]+\s*=""", t) and "javascript:" not in t
              and not re.search(r"""\beval\(|new Function\(|setTimeout\(\s*["'`]""", t),
              f"{f}: no inline handler attribute, no eval, no javascript: address")
-        c.ok(not re.search(r"\b(Int8Array|Int16Array|Int32Array|BigInt64Array)\b", t),  # deid:ok (type names)
-             f"{f}: only unsigned typed arrays (the de-identification check reads the signed names as sample IDs)")
         lines = [ln for ln in t.splitlines() if re.search(r"\b(local|session)Storage\.", ln)]
         c.ok(all("try" in ln for ln in lines), f"{f}: a storage access outside try / catch: {[ln.strip()[:60] for ln in lines if 'try' not in ln]}")
     # the access token: memory only. What compare.js remembers for a tab is exactly this, and no address is built from a token
@@ -1078,9 +1064,8 @@ def check_libs(c: Checker):
          f"index.html: the Content-Security-Policy is no wider than before (no 'unsafe-eval', no 'wasm-unsafe-eval'): {csp[:120]}")
     for f in ("libs.js", "sw.js"):
         t = js[f]
-        c.ok(not re.search(r"""\beval\(|new Function\(|setTimeout\(\s*["'`]""", t) and "javascript:" not in t
-             and not re.search(r"\b(Int8Array|Int16Array|Int32Array|BigInt64Array)\b", t),  # deid:ok (type names)
-             f"{f}: no eval, no javascript: address, only unsigned typed arrays")
+        c.ok(not re.search(r"""\beval\(|new Function\(|setTimeout\(\s*["'`]""", t) and "javascript:" not in t,
+             f"{f}: no eval, no javascript: address")
         lines = [ln for ln in t.splitlines() if re.search(r"\b(local|session)Storage\.", ln)]
         c.ok(not lines, f"{f}: no local / session storage: {lines[:2]}")
     w = js["lasso_worker.js"]

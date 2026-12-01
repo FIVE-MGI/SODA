@@ -6,8 +6,8 @@
 > built.
 
 The goal: someone with no Python, no terminal and no notebook downloads one file, double-clicks
-it, picks a folder of datasets, and gets an export they can look at in the viewer and, once the
-sample ID check is clean, upload. It is built and released the way FIVE Atlas is, so the lab has
+it, picks a folder of datasets, and gets an export they can look at in the viewer and then
+upload. It is built and released the way FIVE Atlas is, so the lab has
 one way of shipping desktop apps.
 
 Status: the Windows build and its installer are made and tested on a lab PC (numbers below; the
@@ -86,15 +86,11 @@ the same as FIVE Atlas's (download, double-click, the browser opens). This is wh
      SpatialData / AnnData `.zarr` folders; names starting with `_` are left out) and an output folder, each with a Browse... button (a
      native folder picker) or a pasted path. Prepare runs `prepare.py batch` on it: every
      dataset is recognised (`detect.py`), prepared and exported, one process per dataset, then
-     `datasets.json` and the **sample ID check**. Progress streams onto the page. The result is
-     a table of datasets (ok / failed / skipped, with the reason and what to add), and a
-     green "clean: the export folder can be shared" or a red "NOT clean: do not upload or share
-     the export folder yet" banner. Nothing in the data folder is changed. Output:
+     `datasets.json`. Progress streams onto the page. The result is
+     a table of datasets (ok / failed / skipped, with the reason and what to add). Nothing in the data folder is changed. Output:
      `<output>/export` (what gets uploaded), `<output>/cache`, `<output>/logs`.
    - **Open viewer**: the viewer opens in a new tab on the export folder, served by the app on
      127.0.0.1 (`?data=` on the folder's `datasets.json`, every dataset in the list).
-   - **Check a folder for sample IDs**: `deid.py check` on any folder, with each hit shown by
-     place and the ID itself hidden.
 4. **Quit**: close the console window (Windows) or press Quit SODA on the page (Mac; it also
    stops by itself after 30 minutes with no page open, as FIVE Atlas does).
 
@@ -103,7 +99,6 @@ The same program also works from a terminal, for scripts and for support:
 ```
 SODA prepare --src <data folder> --work <output folder> [any prepare.py batch option]
 SODA view <export folder> [--port N] [--no-browser]
-SODA check <folder> ...
 SODA selftest [--quick]
 SODA prepare.py detect <folder>     (any of SODA's scripts, as `python <script>` would run it)
 ```
@@ -112,7 +107,7 @@ SODA prepare.py detect <folder>     (any of SODA's scripts, as `python <script>`
 
 | Piece | File |
 |---|---|
-| launcher: home page server, `prepare` / `view` / `check` / `selftest`, python stand-in | `app/soda_app.py` |
+| launcher: home page server, `prepare` / `view` / `selftest`, python stand-in | `app/soda_app.py` |
 | the home page | `app/home.html` |
 | PyInstaller spec (Windows and macOS) | `app/SODA.spec` |
 | build scripts | `app/build_release.ps1`, `app/build_release_mac.sh` |
@@ -144,7 +139,7 @@ Design points, each a deliberate difference from a plain PyInstaller app:
   only, refuses other Host headers (DNS rebinding), sends no CORS header (the page is
   same-origin here, and an open one would let any website read the export while SODA runs),
   lists no folders, never serves the `.py` tools or anything outside a chosen export folder,
-  needs a per-launch token for every action (start, stop, pick, check, quit), and keeps no
+  needs a per-launch token for every action (start, stop, pick, quit), and keeps no
   request log (paths can name datasets). The viewer gets the app's own one-line `config.js`
   (no site configuration is needed for local viewing).
 - **deck.gl and umap-js inside the app** (release builds): the workflows run
@@ -186,7 +181,7 @@ soda-env/bin/python web/SpatialViewer/prepare.py vendor
 
 **CI.** Besides the two build workflows (only ever started by hand, also in a copy of SODA), the
 `smoke` workflow (every push and pull request in FIVE-MGI/SODA, Ubuntu; skipped in copies) runs `tests/app_test.py` from source after
-`tests/smoke_test.py`: the launcher's selftest, Prepare with the sample ID check, Check, the
+`tests/smoke_test.py`: the launcher's selftest, Prepare, the
 viewer server and the home page's API, in about 6 minutes, with no browser.
 
 Then `python tests/app_test.py --exe <...>/SODA/SODA.exe` (or
@@ -223,29 +218,14 @@ lives in `%LOCALAPPDATA%\SODA\numba-cache`). Each dataset Prepare runs in its ow
 `SODA.exe`, which starts in under a second, so the frozen app costs nothing measurable over
 python. A macOS build should be about the same size (the same libraries, arm64 builds).
 
-## The sample ID check stays in the flow
+## Names and privacy
 
-The notebook ends with the sample ID check (Section 5) and makes it a gate when a
-de-identification key exists. The app is stricter, because its users are the ones least likely
-to read a warning in a log:
-
-- Every Prepare runs `prepare.py batch` with `--check-ids`, so the check is **always a gate**,
-  with or without a key file (batch exit code 3 when it finds something). There is no switch to
-  turn it off in the app.
-- The result is the most visible thing on the page: green "clean, can be shared" or red "NOT
-  clean, do not upload or share the export folder yet", with where to look.
-- Dataset folders whose names look like sample IDs are skipped by batch before anything is
-  written (as in batch.py); the key file is used from the same places as the notebook
-  (`SPATIALVIZ_KEY`, else `~/private/soda/sample_id_key.csv`).
-- Nothing the app writes holds a sample ID: progress lines, the app's `prepare.log` and the
-  Check results go through `batch.scrub` (IDs become `[sample ID]`); the server keeps no request
-  log; folder paths are not remembered between launches. (One known false alarm: running
-  Check on the app's own data folder flags two file names in `numba-cache\`, where numba names
-  compiled code after a function and a line number, and `tau_rand_int-<line>` reads like an ID.
-  That folder is a local cache and is never shared.)
+- The key file is used from the same places as the notebook (`SPATIALVIZ_KEY`, else
+  `~/private/soda/sample_id_key.csv`): Prepare replaces names with numbers through it.
+- The server keeps no request log; folder paths are not remembered between launches.
 - The app never uploads and has no share step. Publishing stays a separate, deliberate step
-  (docs/SHARE_YOUR_DATA.md: upload to your storage, connect your own copy of SODA) for a folder
-  the check has passed.
+  (docs/SHARE_YOUR_DATA.md: upload to your storage, connect your own copy of SODA), after you
+  have looked at every dataset.
 
 ## macOS: Gatekeeper, notarisation, Apple Silicon and Intel
 

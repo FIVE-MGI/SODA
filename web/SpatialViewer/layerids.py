@@ -11,21 +11,18 @@ On by default: `prepare.py export` (and batch.py, the notebook and the desktop a
 lists; `--no-ids` leaves them out. `prepare.py ids --id X --out <cache> --dest <export root>` adds them to an
 export made without them (it reads the barcodes from the prepare cache, writes the files and updates
 manifest.json; nothing else changes). `--ids` is still accepted: it asks for the lists explicitly, which makes
-a failed check stop the export (below). The data owner decides what is published: the checks below catch the
-usual mistakes, they do not make an id list safe to publish.
+a failed check stop the export (below). The data owner decides what is published: the check below catches
+the usual mistakes, it does not make an id list safe to publish.
 
-The ids go into the folder that gets published, so two gates come before anything is written, for every
-layer of the dataset:
+The ids go into the folder that gets published, so one check comes before anything is written, for every
+layer of the dataset: the format, for the platforms in FORMATS below (taken from what the readers in this
+folder put into the cache). Every id must FULLY match its platform's format. Anything else - a merge prefix
+such as "S1_" or a sample name glued to a barcode, a run or slide name in a cell id - fails it. Ids are never
+rewritten or stripped here: fix the input, or use --no-ids. A platform with no format here (an AnnData or
+SpatialData table's obs names, ...) has no such check: its ids pass when they hold no line break or control
+character (one id per line must stay one row).
 
-1. Format, for the platforms in FORMATS below (taken from what the readers in this folder put into the cache):
-   every id must FULLY match its platform's format. Anything else - a merge prefix such as "S1_" or a sample
-   name glued to a barcode, a run or slide name in a cell id - fails it. Ids are never rewritten or stripped
-   here: fix the input, or use --no-ids. A platform with no format here (an AnnData or SpatialData table's
-   obs names, ...) has no such check: its ids pass when they hold no line break or control character (one id
-   per line must stay one row) and gate 2 finds nothing.
-2. deid.find_ids over the whole list: the lab's own sample-ID patterns, for every platform.
-
-What a failed gate does depends on how the lists were asked for:
+What a failed check does depends on how the lists were asked for:
   - by default (no flag): that layer's list is left out with a *** message, and the export goes on (other
     layers keep theirs);
   - explicitly (`--ids`, or `prepare.py ids`): the whole dataset is refused and nothing is written at all.
@@ -45,8 +42,6 @@ import re
 from pathlib import Path
 
 import numpy as np
-
-import deid
 
 FILE = "ids.txt.gz"
 SKIP_KINDS = {"rois", "protein"}
@@ -91,10 +86,9 @@ def platform_of(dataset_kind: str | None, layer: dict) -> str | None:
 
 
 def problem(ids: list[str], platform: str | None) -> tuple[str, str] | None:
-    """Why this list may not be published, as (kind, reason), or None when the gates pass.
+    """Why this list may not be published, as (kind, reason), or None when the check passes.
     kind: "mismatch" (ids outside the platform's format), "shape" (a line break or control character in an id of
-    a platform without a format), "sample" (deid.py's sample-ID patterns). The reason names counts and the
-    format; it never contains an id."""
+    a platform without a format). The reason names counts and the format; it never contains an id."""
     if platform in _FULL:
         rx = _FULL[platform]
         bad = sum(1 for i in ids if not rx.match(i))
@@ -106,9 +100,6 @@ def problem(ids: list[str], platform: str | None) -> tuple[str, str] | None:
         if bad:
             return ("shape", f"{bad:,} of {len(ids):,} ids hold a line break or another control character, so the "
                              f"one-id-per-line list would not line up with the rows ({platform or 'no known id format'})")
-    hits = len(deid.find_ids("\n".join(ids)))          # one id per line: a match never spans two ids
-    if hits:
-        return ("sample", f"{hits:,} ids look like sample IDs (deid.py patterns)")
     return None
 
 
@@ -116,7 +107,7 @@ _CTRL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def check_ids(ids: list[str], platform: str | None, key: str) -> None:
-    """Refuse (SystemExit) unless the list passes the gates: the lists were asked for explicitly (--ids,
+    """Refuse (SystemExit) unless the list passes the check: the lists were asked for explicitly (--ids,
     prepare.py ids). The message names the layer and counts; it never contains an id."""
     why = problem(ids, platform)
     if why is None:

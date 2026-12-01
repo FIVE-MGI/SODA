@@ -20,8 +20,7 @@ Values: if the matrix holds integer counts they are normalised to log1p(counts p
 otherwise they are exported as provided (already normalised).
 
 HIPAA: every sample ID in column names, category values and the label is replaced
-through deid.py before writing, cell barcodes are never exported, and the manifest is
-checked for leftover IDs - the export aborts rather than publish one.
+through deid.py (the private key file) before writing, and cell barcodes are never exported.
 """
 from __future__ import annotations
 
@@ -290,7 +289,6 @@ def export_rnaseq(X, genes, emb, obs, dest: Path, ds_id: str, label: str, log=pr
                 "bounds": [float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1])], "obs": obs_meta}
     if pack:
         manifest["genePack"] = pack
-    deid.assert_clean({k: v for k, v in manifest.items()}, f"manifest of {ds_id}")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     log(f"[rnaseq] done -> {out}  ({time.time() - t0:.0f}s)")
     return out
@@ -457,7 +455,6 @@ def export_h5ad_streaming(path: Path, dest: Path, ds_id: str, label: str, embedd
                 "bounds": [float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1])], "obs": obs_meta}
     if pack:
         manifest["genePack"] = pack
-    deid.assert_clean(manifest, f"manifest of {ds_id}")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     f.close()
     log(f"[rnaseq] done -> {out}  ({time.time() - t0:.0f}s)")

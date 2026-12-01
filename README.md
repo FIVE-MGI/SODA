@@ -43,8 +43,8 @@ Every click: [GETTING_STARTED.md](docs/GETTING_STARTED.md) (steps 1-3) and
 upload the folder and put its address after `?data=` on another SODA page
 ([SHARE_YOUR_DATA.md, Other ways](docs/SHARE_YOUR_DATA.md#other-ways)).
 
-**Advanced: Python.** For many datasets in one run, your own marker list, the `deid.py`
-check, or the paper's exact numbers, `notebooks/SODA_pipeline.ipynb` prepares your data with
+**Advanced: Python.** For many datasets in one run, your own marker list, or the paper's
+exact numbers, `notebooks/SODA_pipeline.ipynb` prepares your data with
 Python, with every setting ([GETTING_STARTED.md, Advanced](docs/GETTING_STARTED.md#advanced-the-notebook)).
 Installing from the code, the command line and a whole folder of datasets in one command:
 [REFERENCE.md](docs/REFERENCE.md).
@@ -60,7 +60,7 @@ Installing from the code, the command line and a whole folder of datasets in one
 | [docs/HOSTING.md](docs/HOSTING.md) | your own computer or web server; what the storage or host must do; pre-upload checklist |
 | [deploy/azure/README.md](deploy/azure/README.md) | Azure, step by step: private container, password, Static Web App |
 | [docs/ADVANCED.md](docs/ADVANCED.md) | other places for the data and the page, passwords, names and colours, every notebook setting, your own clusters, marker lists, the code, batch runs |
-| [docs/DEIDENTIFICATION.md](docs/DEIDENTIFICATION.md) | `deid.py`, the private key file, the sample ID check before upload, and its limits |
+| [docs/DEIDENTIFICATION.md](docs/DEIDENTIFICATION.md) | what to read by eye before upload, barcode and cell id lists, and the private key file that replaces names with numbers |
 | [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) | the exported files, byte by byte, for people writing their own tools |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | measured times and memory, the machine they came from, and how to measure your own |
 | [REPRODUCE.md](REPRODUCE.md) | how to reproduce the numbers and figures in the paper |
@@ -94,7 +94,7 @@ The common failures, and where the fix is written down.
   package is missing or has the wrong version.
 - **The image does not appear (often on a phone).** The status line says why; add `&diag=1`
   to the address for a full report: [Browser support](docs/REFERENCE.md#browser-support).
-- **Bins do not line up, out of memory, `[deid] REFUSING to publish`, and other messages
+- **Bins do not line up, out of memory, and other messages
   while preparing:** [PREPARING_DATA.md, Common problems](docs/PREPARING_DATA.md#common-problems).
 
 ## How it works

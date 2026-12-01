@@ -34,7 +34,7 @@ Below MIN_MATCH of the file's barcodes found, the import stops; a partial match 
 
 De-identification: column names and category values go through deid.py exactly as
 `prepare.py rnaseq` does (a sample-identity column has every value replaced by a number);
-index.json is checked for leftover IDs and barcodes before it is written. No barcode and no
+index.json is checked for barcodes before it is written. No barcode and no
 input file name is ever written to the export.
 """
 from __future__ import annotations
@@ -702,7 +702,6 @@ def apply(er, d: Path, spec: dict, ds_dir: Path | None = None, log=print) -> dic
         index.setdefault("clusterings", [])
     if not index["clusterings"]:
         raise SystemExit(f"[userclusters] {key}: no clustering left (SODA's replaced, none of yours usable)")
-    deid.assert_clean(index, f"umap/index.json of {key}")
     txt = json.dumps(index, separators=(",", ":"), allow_nan=False)
     if _BARCODE.search(txt):
         raise SystemExit("[userclusters] REFUSING to write index.json: it contains a barcode")

@@ -1,7 +1,7 @@
 # Reproducing the paper's numbers and figures
 
 This page says how to rebuild what the SODA paper reports, with the version of SODA it used
-(0.9.0, see [CHANGELOG.md](CHANGELOG.md)). Every command below is in this repository, and
+(0.10.1, see [CHANGELOG.md](CHANGELOG.md)). Every command below is in this repository, and
 every dataset in the paper is public: you need the repository and an internet connection.
 
 Three kinds of result, three kinds of promise:
@@ -17,10 +17,10 @@ Three kinds of result, three kinds of promise:
 ```bash
 git clone https://github.com/FIVE-MGI/SODA.git soda
 cd soda
-git checkout v0.9.0
+git checkout v0.10.1
 ```
 
-<!-- RELEASE: create the tag v0.9.0 on the release commit before the paper posts. -->
+<!-- RELEASE: create the tag v0.10.1 on the release commit before the paper posts. -->
 
 ## 2. The environment
 
@@ -113,11 +113,11 @@ python tests/smoke_test.py
 
 From the repository folder, with the environment active. It checks the tools and the public
 example exports of section [5](#5-the-public-example-exports), read by default from
-https://fivestore.blob.core.windows.net/soda/examples/: the tiles, the gene data, the sample
-ID check, and much more (the full list is at the top of `tests/smoke_test.py`). To use a
+https://fivestore.blob.core.windows.net/soda/examples/: the tiles, the gene data,
+and much more (the full list is at the top of `tests/smoke_test.py`). To use a
 local copy of the exports instead, pass `--exports <folder>` (or set `SODA_TEST_DATA` to the
 folder). With `--raw-data <folder>` (or `SODA_RAW_DATA`), the raw files laid out as in section
-[9](#9-the-public-datasets), it also runs the pipeline (prepare, export, ID check) on them;
+[9](#9-the-public-datasets), it also runs the pipeline (prepare, export) on them;
 without it that part prints SKIPPED. It ends with
 **SMOKE TEST PASSED: N checks**.
 
@@ -211,7 +211,7 @@ Every real dataset in the paper is a public download. None of them is in this re
 
 | Id | What | Source, licence | Download |
 |---|---|---|---|
-| `xenium_pub` | 10x Genomics Xenium, human breast cancer, replicate 1 (Janesick et al. 2023), as the SpatialData sandbox store (zarr v3, spatialdata 0.7.1) | SpatialData sandbox (s3.embl.de); 10x Genomics' terms for the original data | 3,616,589,814 B |
+| `xenium_pub` | 10x Genomics Xenium, human breast cancer, replicate 1 (Janesick et al. 2023), as the SpatialData sandbox store (zarr v3, spatialdata 0.7.1) | 10x Genomics, CC BY 4.0 (copy from the SpatialData sandbox, s3.embl.de) | 3,616,589,814 B |
 | `visiumhd_pub` | 10x Genomics Visium HD, human colorectal cancer (FFPE), Space Ranger 4.0.1 | 10x Genomics, CC BY 4.0 | 15,912,158,814 B (binned outputs) + 11,098,424,743 B (full-resolution H&E) |
 | `phenocycler_pub` | HuBMAP HBM274.QXJB.759, human lung, PhenoCycler-Fusion QPTIFF, 46 channels, 36,480 × 37,440 px | HuBMAP, doi:10.35079/HBM274.QXJB.759, CC BY 4.0 | 14,154,986,909 B |
 | `cosmx_1` | NanoString CosMx SMI, non-small-cell lung cancer (FFPE), Lung9_Rep1 (2021 release), 20 FOVs | NanoString public data share; no dataset licence stated (Bruker Spatial Biology terms of use, research use only) | 2.95 GB |
@@ -423,24 +423,16 @@ local disk may be faster.
 
 ## 11. The figures
 
-**Figure 2** is the notebook `notebooks/SODA_pipeline.ipynb` run on `merscope_crop` (commit
-1ba11a5, on the efficiency cores). Change only these settings, in a copy of the notebook:
+**Figure 2** shows the six hosting steps of [SHARE_YOUR_DATA.md](docs/SHARE_YOUR_DATA.md)
+on `merscope_crop`: make your own copy of the SODA template and turn on GitHub Pages; open the
+site's **Prepare** tab, choose the `merscope_crop` folder and an output folder, and click
+**Start** (default settings); upload the export folder to cloud storage (the figure shows
+Azure Blob Storage); turn on public read and allow the site's address in the CORS settings;
+paste the storage folder's address into `config.js`; open the site and check the dataset.
+The panels are screenshots of those steps.
 
-| Setting | Value |
-|---|---|
-| `WORK` | a folder of your own (its `inputs` folder holds `merscope_crop`) |
-| `OPTIONS` | `merscope_crop`: label "MERSCOPE region (Vizgen sample data)" |
-| `TITLE` | "Public example data" |
-| `IS_THIS_DATA_PUBLIC` | "yes" |
-| `ALWAYS_CHECK_IDS` | `True` (so Section 5 prints the sample ID check) |
-| `CLOUD_URL`, `SODA_PAGE` | two local servers (`static_serve.py`) for the export and for `web/SpatialViewer`, so nothing is uploaded |
-
-The panels are screenshots, in headless Chromium, of the executed notebook, of the export
-folder and of the page opening the export with the link the notebook printed.
-
-**Figure 3** is the page on `xenium_pub`, `visiumhd_pub` and `phenocycler_pub`, exported as in
-section 10, or the copies of section [5](#5-the-public-example-exports). To use your own
-exports, serve them and the page as in
+**Figure 3** is the page on `visiumhd_pub`, exported as in section 10, or the copy of
+section [5](#5-the-public-example-exports). To use your own export, serve it and the page as in
 [HOSTING.md, On your own computer](docs/HOSTING.md#a-on-your-own-computer):
 
 ```bash
@@ -451,10 +443,9 @@ python web/SpatialViewer/static_serve.py export 8765
 python -m http.server 8766 --directory web/SpatialViewer
 ```
 
-and open `http://localhost:8766/index.html?static=http://localhost:8765&ds=xenium_pub` (or
-`ds=visiumhd_pub`, `ds=phenocycler_pub`).
+and open `http://localhost:8766/index.html?static=http://localhost:8765&ds=visiumhd_pub`.
 
-<!-- RELEASE: give the view link of each Figure 3 panel (Save view link in the page). -->
+<!-- RELEASE: give the view link of the Figure 3 panels (Copy link to this view in the page). -->
 
 ## If your result differs
 

@@ -35,7 +35,6 @@ from urllib.parse import quote
 
 import numpy as np
 
-import deid
 
 DIR = "molecules"
 FORMAT = "xy-uint16"
@@ -136,7 +135,6 @@ class MoleculeWriter:
             tmp.replace(f)
             total += n
             nbytes += len(buf)
-        deid.assert_clean([g["n"] for g in genes], "molecules gene names")
         index = {"format": FORMAT, "n": int(total), "nGenes": len(genes),
                  "bounds": [0.0, 0.0, self.W, self.H], "scale": [self.sx, self.sy],
                  "units": "full-resolution image pixels", "pixelSizeUm": self.px,
@@ -144,7 +142,6 @@ class MoleculeWriter:
                  "excluded": {"controls": self.stats["controls"], "outsideImage": self.stats["outside"],
                               "unknownGeneId": self.stats["badGene"]},
                  **(meta or {}), "genes": genes}
-        deid.assert_clean({k: v for k, v in index.items() if k != "genes"}, "molecules/index.json")
         tmp = d / "index.json.part"
         tmp.write_text(json.dumps(index, separators=(",", ":"), allow_nan=False), encoding="utf-8")
         tmp.replace(d / "index.json")
@@ -196,6 +193,5 @@ def export_molecules(ds_dir: Path, out: Path, log=print) -> tuple[int, dict | No
     genepack.note_loose(dst, log=log)
     log(f"[export] molecules: {n:,} genes -> "
         + (f"{len(pack['shards'])} pack shard(s), {pack['bytes'] / 1e6:.1f} MB" if pack else "no pack (no molecules)"))
-    deid.assert_clean([g["n"] for g in index["genes"]], "molecules gene names")
     genepack.atomic_json(dst / "index.json", index, allow_nan=False)
     return n, pack

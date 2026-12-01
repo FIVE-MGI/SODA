@@ -10,7 +10,7 @@ SODA has two halves:
 
 So hosting means putting those two sets of files somewhere a browser can fetch them.
 
-**Looking for the easy way?** [SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md): the data in your own
+Looking for the easy way? [SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md): the data in your own
 cloud storage, the page as your own copy of SODA on GitHub Pages. This page is the reference
 for everything else, and for what any storage or host must do.
 
@@ -213,16 +213,9 @@ has been built or tested.
 
 ## Before you upload: checklist
 
-1. **De-identify and check.** Run the gate on the export and on your config:
-
-   ```bash
-   python web/SpatialViewer/deid.py check export/my_dataset web/SpatialViewer/config.js
-   ```
-
-   It must end with `[deid] clean`. It finds only sample-ID patterns, so also **read the
-   labels yourself**: dataset labels in `config.js` and `manifest.json`, channel names,
-   overlay and region names, and the category values of RNA-seq color-by columns. See
-   [DEIDENTIFICATION.md](DEIDENTIFICATION.md).
+1. **Read the labels yourself** for patient or sample identifiers: dataset labels
+   in `config.js` and `manifest.json`, channel names, overlay and region names, and the
+   category values of RNA-seq color-by columns. See [DEIDENTIFICATION.md](DEIDENTIFICATION.md).
 2. **No local paths.** `prepare.py export` drops the `source` block (your file paths) from
    the manifest. Check that nothing else slipped in:
 

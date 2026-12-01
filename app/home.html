@@ -75,7 +75,7 @@
       <code>outs</code> folder with its image, a Xenium output folder, a CosMx or MERSCOPE folder, a
       GeoMx folder, or one OME-TIFF / QPTIFF / .h5ad file, a zipped Xenium output or a Xenium
       <code>*_transcripts.zarr.zip</code>; names starting with <code>_</code> are left out). SODA works out what each one is, prepares
-      and exports it, then checks the export for sample IDs. Your data folder is only read, never changed.</p>
+      and exports it. Your data folder is only read, never changed.</p>
     <label for="src">Data folder</label>
     <div class="row"><input type="text" id="src" placeholder="the folder that holds one folder per dataset" spellcheck="false">
       <button data-pick="src">Browse...</button></div>
@@ -93,7 +93,7 @@
       <p class="hint" id="jobsHint">Each dataset can need up to about 8.5 GB of memory while it is prepared, so SODA
         allows one at a time for every 12 GB of memory this computer has.</p>
       <label><input type="checkbox" id="rebuild"> Prepare again even what is already done</label>
-      <label title="Each layer's barcodes or cell ids (expr/&lt;layer&gt;/ids.txt.gz), so people can save the bins inside a drawn shape with them. A layer whose ids look like sample IDs, or do not fit the instrument's id format where SODA knows it, is left out with a message. You decide what you publish."><input type="checkbox" id="ids" checked> Include barcode / cell id lists (checked for sample IDs; untick to leave them out)</label>
+      <label title="Each layer's barcodes or cell ids (expr/&lt;layer&gt;/ids.txt.gz), so people can save the bins inside a drawn shape with them. A layer whose ids do not fit the instrument's id format where SODA knows it is left out with a message. You decide what you publish."><input type="checkbox" id="ids" checked> Include barcode / cell id lists (untick to leave them out)</label>
     </details>
     <div class="actions">
       <button class="primary" id="prepare">Prepare</button>
@@ -114,15 +114,6 @@
     <div class="actions"><button class="primary" id="view">Open viewer</button><span class="status" id="vstatus"></span></div>
   </section>
 
-  <section>
-    <h2>3. Check a folder for sample IDs</h2>
-    <p class="hint">The same check Prepare runs at the end (<code>deid.py check</code>). Run it on any
-      folder before you upload or share it.</p>
-    <label for="chk">Folder</label>
-    <div class="row"><input type="text" id="chk" spellcheck="false"><button data-pick="chk">Browse...</button></div>
-    <div class="actions"><button id="check">Check</button><span class="status" id="cstatus"></span></div>
-    <div id="cresult"></div>
-  </section>
 </main>
 <footer>Everything runs on this computer. <span id="keyinfo"></span></footer>
 
@@ -209,12 +200,10 @@ function showResult(d) {
     box.append(banner("bad", `Prepare ended (exit code ${d.exit}) without a report.`, "See the progress log below."));
     return;
   }
-  const de = rep.deid || {};
-  if (de.clean) box.append(banner("ok", "Sample ID check: clean.",
-    "Nothing that looks like a sample ID was found in the export or the logs. The export folder can be uploaded or shared."));
-  else box.append(banner("bad", "Sample ID check: NOT clean. Do not upload or share the export folder yet.",
-    `${de.exportHits || 0} found in the export, ${de.logHits || 0} in the logs. Use step 3 on the export folder to see where, ` +
-    "then rename the dataset folders or labels (see docs/DEIDENTIFICATION.md) and prepare again."));
+  if (rep.exitCode === 0) box.append(banner("ok", "Prepare finished.",
+    "Open the export with Open viewer and look at every dataset before you upload or share it."));
+  else box.append(banner("bad", `Prepare finished with problems (exit code ${rep.exitCode}).`,
+    "See the table below and the progress log."));
   box.append(el("p", { class: "status" }, `Datasets: ${rep.counts || ""}. ${rep.catalog || ""}`));
   if (rep.datasets && rep.datasets.length) {
     const t = el("table", {}, el("tr", {}, el("th", {}, "dataset"), el("th", {}, "kind"), el("th", {}, "result"), el("th", {}, "note")));
@@ -224,7 +213,7 @@ function showResult(d) {
   }
   box.append(el("p", { class: "status" }, `Full report: ${rep.report}`));
   if (rep.export) {
-    $("exp").value = rep.export; $("chk").value = rep.export;
+    $("exp").value = rep.export;
     const b = el("button", { class: "primary" }, "Open viewer on this export");
     b.addEventListener("click", () => openViewer(rep.export));
     box.append(el("div", { class: "actions" }, b));
@@ -243,20 +232,6 @@ async function openViewer(folder) {
 }
 $("view").addEventListener("click", () => openViewer($("exp").value));
 
-// 3. check -------------------------------------------------------------------------------------
-$("check").addEventListener("click", async () => {
-  $("cresult").replaceChildren(); $("cstatus").textContent = "checking...";
-  try {
-    const d = await post("/app/api/check", { folder: $("chk").value });
-    $("cstatus").textContent = "";
-    if (d.clean) $("cresult").append(banner("ok", "Clean: nothing that looks like a sample ID."));
-    else {
-      $("cresult").append(banner("bad", `${d.count} place(s) look like a sample ID.`, "Each one is listed with the ID itself hidden."));
-      $("cresult").append(el("pre", { class: "log" }, d.lines.join("\n")));
-    }
-  } catch (e) { $("cstatus").textContent = e.message; }
-});
-
 // header ---------------------------------------------------------------------------------------
 $("quit").addEventListener("click", async () => {
   if (!$("stop").disabled && !confirm("A Prepare is running. Stop it and quit SODA?")) return;
@@ -274,9 +249,7 @@ $("quit").addEventListener("click", async () => {
     $("jobsHint").textContent = s.memoryGB
       ? `Up to ${mj} on this computer (${s.memoryGB} GB of memory): each dataset can need up to about 8.5 GB while it is prepared, so SODA allows one at a time for every 12 GB.`
       : "1 on this computer: SODA could not read how much memory it has, and each dataset can need up to about 8.5 GB while it is prepared.";
-    $("keyinfo").textContent = s.keyFound
-      ? `De-identification key: ${s.keyFile}`
-      : "The sample ID check runs on every Prepare.";
+    $("keyinfo").textContent = s.keyFound ? `De-identification key: ${s.keyFile}` : "";
     if (s.update) {
       const u = $("update"); u.classList.remove("hidden");
       u.append(`SODA ${s.update.latest} is out. `, el("a", { href: s.update.url, target: "_blank", rel: "noopener" }, "Download it"));

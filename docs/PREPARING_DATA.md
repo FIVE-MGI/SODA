@@ -2,8 +2,8 @@
 
 **Most people: use the Prepare tab** of any SODA page, in the browser, with nothing to install
 ([below](#prepare-in-the-browser-the-prepare-tab)). The commands on the rest of this page are
-the advanced way, with Python: for a batch of many datasets, your own marker file, the `deid.py`
-check, or the paper's exact numbers. What each instrument needs is the same either way.
+the advanced way, with Python: for a batch of many datasets, your own marker file, or the paper's
+exact numbers. What each instrument needs is the same either way.
 
 With Python, getting a dataset into the viewer takes two steps:
 
@@ -73,7 +73,7 @@ Stereo-seq, GeoMx DSP, single-cell RNA-seq (`.h5ad`), spatial AnnData, OME-Zarr 
 The settings are the same as the command options below, with the same defaults.
 
 **What only the Python way does:** a batch of many datasets in one run, your own marker file
-(the tab offers the built-in lists), the `deid.py` check with your key file, and a UMAP and
+(the tab offers the built-in lists), and a UMAP and
 clusters identical to the paper's (the tab makes them the same way, but not to the last digit).
 
 ## Not sure what you have? Let SODA look
@@ -499,12 +499,11 @@ stops, since that is the wrong file).
 - `Sample_ID`s, DCC file names and plate numbers are never written to the export.
 - **Slide and scan names are replaced by "Slide 1", "Slide 2" ...** They are free text typed
   at the instrument and often carry a block or patient number in a shape no pattern knows.
-  `--keep-slide-names` keeps them (through the ordinary sample-ID pattern only).
+  `--keep-slide-names` keeps them.
 - Every other column name and value goes through the same de-identification as
   [your own clusters](#your-own-umap-and-clusters-seurat-scanpy): a sample / donor / patient
-  column has its values replaced by numbers, anything shaped like a sample ID is replaced.
-  Read the group names in the legend yourself before publishing, and run
-  `python web/SpatialViewer/deid.py check <export>/<id>`.
+  column has its values replaced by numbers.
+  Read the group names in the legend yourself before publishing.
 
 ### Checks worth a look in the log
 
@@ -982,9 +981,7 @@ python web/SpatialViewer/prepare.py rnaseq --id pbmc_cells --mtx path/to/filtere
   `cluster` or `clusters` is renamed after its folder, so Cell Ranger's
   `analysis/clustering/gene_expression_graphclust/clusters.csv` becomes `graphclust`.
 
-The dataset id, label, column names and values pass through de-identification. If the id
-contained something that looks like a sample ID, the output folder gets the replaced name;
-the last log line shows the real path.
+Keep patient and sample identifiers out of the dataset id, label, column names and values.
 
 ## Standard formats: spatial AnnData, OME-Zarr, SpatialData
 
@@ -1104,13 +1101,10 @@ zarr-array shapes layout (shapes format 0.1: save the store again with a current
 
 File, library and element names stay in the cache, as for every other kind. Barcodes, cell ids
 and `obs` names go into the export's per-row id lists (`expr/<key>/ids.txt.gz`), which `export`
-writes by default and `--no-ids` leaves out: a list is written only when none of its ids looks
-like a sample ID (`deid.py` patterns), and Visium barcodes from a classic Visium AnnData must also
-match the Visium barcode format (`layerids.py`). The ids of a SpatialData table or an AnnData of
-cells have no such format, so only the sample-ID check guards them: read them before you publish,
-or use `--no-ids`.
-Messages print a name only when it does not look like a sample ID (`[sample ID]` otherwise),
-and refusals print none. `obs` column names and values become clusterings only through the same
+writes by default and `--no-ids` leaves out. Visium barcodes from a classic Visium AnnData must match the
+Visium barcode format (`layerids.py`). The ids of a SpatialData table or an AnnData of
+cells have no such format: read them before you publish, or use `--no-ids`.
+Messages and refusals print no ids. `obs` column names and values become clusterings only through the same
 de-identification as your own clusters.
 
 ---
@@ -1145,7 +1139,7 @@ What it writes, per dataset (layout in [DATA_FORMAT.md](DATA_FORMAT.md)):
 4. Overlays and the manifest, without your local file paths.
 
 **Re-running** skips tiles that already exist, so
-an interrupted export can simply be started again; a layer's gene packs are written again whole,
+an interrupted export can be started again; a layer's gene packs are written again whole,
 one sequential write per pack, under new names only if the data changed. A `gene/` folder left
 by an earlier export in the old layout is not read once the layer is packed (the log says so):
 delete it before uploading, or turn an old export into packs without re-exporting with
@@ -1265,7 +1259,7 @@ Marker genes per group are computed by SODA from the counts, the same way as for
 clusters, so the legend's marker lists, suggested names, the volcano plot's group pickers and
 the QC panel work with your groups too.
 
-**De-identification.** Column names and category values pass through `deid.py` as for
+**De-identification.** Column names and category values are handled as for
 single-cell data: a column that names samples (`sample`, `orig.ident`, `donor`, ...) has every
 value replaced by a number; barcodes and file names are never written.
 
@@ -1333,16 +1327,17 @@ are available, so some markers are reported as absent.
 ## The circle → UMAP tool
 
 In the viewer this is the **Draw a region** section of the **Analyze** tab; its Save JSON and
-Load JSON buttons are in the **Save** tab, and the Quality filter in the **Clusters** tab.
+Load JSON buttons are in the **Share** tab, and the Quality filter is under **More options** in the **Analyze** tab.
 
 On an exported Visium / Visium HD dataset, you can draw circles or freehand shapes on the
-tissue and get a UMAP of just the bins inside them, computed in the browser. It uses the
+tissue and get a UMAP of only the bins inside them, computed in the browser. It uses the
 `hvg/` files written at export.
 
 - Available for layers with bins of 8 µm or more (and classic spots). The 2 µm layer is not
   offered: almost every bin there holds one transcript, too sparse to embed.
 - Only the section's 2,000 most variable genes are available to it (chosen at export over
-  the whole section). Inside the shapes it keeps the 1,000 of those that vary most.
+  the whole section). Inside the shapes it drops those counted in too few of the bins, and
+  does not rank them again, so every selection lays out on the same genes.
 - Bins with fewer than 10 UMI are dropped. "One per bin" needs at least 50 bins.
   "One per shape (summed)" needs at least 3 shapes and shows PC1 vs PC2 instead of a UMAP
   when there are fewer than 15.
@@ -1513,11 +1508,6 @@ missing part.
 **`[export] *** N channel(s) do not match the pyramid`.** Some tiles on disk differ from the
 cache (an earlier export of an older cache, or a disk problem). Delete
 `<dest>/<id>/tiles/` (at least for the channels listed) and export again.
-
-**`[deid] REFUSING to publish ...: sample IDs still present`.** Something about to be written
-looks like a sample ID (see [DEIDENTIFICATION.md](DEIDENTIFICATION.md)). It can be a gene
-name that happens to match the pattern. Read the listed values; rename the source if it
-really is an identifier.
 
 **`[visium] WARNING: no count layers found`.** `--outs` must point at the `outs` folder
 itself, which contains `binned_outputs/` (HD) or `filtered_feature_bc_matrix.h5` (classic).

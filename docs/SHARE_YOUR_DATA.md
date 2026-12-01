@@ -35,7 +35,7 @@ donor.
 | Word | Meaning |
 |---|---|
 | **Export** | the folder of web-ready files that SODA's **Prepare** tab saves on your computer. Only this is uploaded. |
-| **Cloud storage** | space you rent from Microsoft (Azure Blob Storage), Amazon (AWS S3) or Google (Google Cloud Storage) where every file gets its own web address. Box, Google Drive, Dropbox and OneDrive do **not** work: their links open a preview page, not the file. |
+| **Cloud storage** | space you rent from Microsoft (Azure Blob Storage), Amazon (AWS S3) or Google (Google Cloud Storage) where every file gets its own web address. Box, Google Drive, Dropbox and OneDrive do not work: their links open a preview page, not the file. |
 | **Container / bucket** | a top-level folder in cloud storage (Azure says container; AWS and Google say bucket). |
 | **Public read** | anyone who knows a file's address may download it. Your site needs this. |
 | **CORS** | a setting on your storage that lets your website read the files. Set once (Step 5). |
@@ -55,7 +55,7 @@ donor.
    e.g. `smithlab-soda`. Choose **Public** (free GitHub websites need it). Click **Create
    repository**.
 
-✅ You are on your copy's page, `https://github.com/<your GitHub name>/<repository name>`,
+Check: you are on your copy's page, `https://github.com/<your GitHub name>/<repository name>`,
 with the same files as SODA.
 
 Now turn on its website:
@@ -68,7 +68,7 @@ Creating the copy has probably started this workflow once already. That first ru
 **green**, with a notice "Turn on GitHub Pages": nothing is wrong, it is telling you to do
 point 4, then run it again (point 5).
 
-✅ After a minute or two the run has a green tick, and its summary says "SODA is published" with
+Check: after a minute or two the run has a green tick, and its summary says "SODA is published" with
 your site's address:
 
 ```
@@ -96,7 +96,7 @@ click, with what you should see: [GETTING_STARTED.md, Part A](GETTING_STARTED.md
    datasets in that folder (`datasets.json`)**. Click **Start** and pick your `export` folder.
    Keep the browser tab open until it is done.
 
-✅ **All done**. Your `export` folder holds one folder per dataset and a file called
+Check: **All done**. Your `export` folder holds one folder per dataset and a file called
 `datasets.json`. Your files were read in your browser; nothing was uploaded.
 
 Firefox and Safari save one `.zip` file instead: unzip it into your `export` folder (there is no
@@ -104,10 +104,8 @@ Firefox and Safari save one `.zip` file instead: unzip it into your `export` fol
 
 (Prepared with Python instead, with the notebook or the command line? That is the advanced
 way, for many datasets at once: [GETTING_STARTED.md, Advanced](GETTING_STARTED.md#advanced-the-notebook).
-The notebook's folder is `SODA_work/export` after its Section 5. Made the export on the command
-line? First run `python web/SpatialViewer/catalog.py <export folder>` and
-`python web/SpatialViewer/deid.py check <export folder>`, see
-[DEIDENTIFICATION.md](DEIDENTIFICATION.md). Then go on with Step 3.)
+The notebook's folder is `SODA_work/export` after its Section 4. Made the export on the command
+line? First run `python web/SpatialViewer/catalog.py <export folder>`. Then go on with Step 3.)
 
 ## Step 3. Look at it on your computer
 
@@ -116,7 +114,7 @@ computer** (under **Look at data on this computer**) and pick your `export` fold
 browser asks to let the site view the files, or says it will "upload" them, allow it: nothing
 leaves your computer.
 
-✅ Your datasets open. Zoom in and search a gene in each one before you upload it.
+Check: your datasets open. Zoom in and search a gene in each one before you upload it.
 
 <a id="step-3-upload-the-export-folder"></a>
 
@@ -134,9 +132,9 @@ below.
    - Storage account name: lowercase letters and digits, unique worldwide, e.g. `smithlabsoda`
    - Region: near you. Performance: **Standard**. Redundancy: **LRS**.
    - **Advanced** tab: tick **Allow enabling anonymous access on individual containers**.
-   - **Review + create** → **Create**. ✅ "Your deployment is complete" → **Go to resource**.
+   - **Review + create** → **Create**. Check: "Your deployment is complete" → **Go to resource**.
 3. Left menu **Data storage → Containers** → **+ Container**: name `soda` → **Create**.
-   ✅ `soda` is in the list.
+   Check: `soda` is in the list.
 
 **AWS S3:** create a bucket. **Google Cloud Storage:** create a bucket with uniform access.
 
@@ -149,7 +147,7 @@ better:
   (https://azure.microsoft.com/products/storage/storage-explorer/), open it, **Sign in with
   Azure** (the person icon on the left). In the left tree: your subscription → **Storage
   Accounts** → your account → **Blob Containers** → `soda`. Click **Upload → Upload
-  Folder…**, choose the `export` folder → **Upload**. ✅ The bar at the bottom says the
+  Folder…**, choose the `export` folder → **Upload**. Check: the bar at the bottom says the
   transfer completed, with no failures.
 - **Azure, command line:** `azcopy login`, then
   `azcopy copy "<path to>/export" "https://<account>.blob.core.windows.net/soda/" --recursive`
@@ -180,7 +178,7 @@ Your **storage folder address** is the web address of that uploaded folder, endi
 
 - **Azure:** storage account → left menu **Data storage → Containers** → tick `soda` →
   **Change access level** → **Blob (anonymous read access for blobs only)** → **OK**.
-  ✅ `soda` shows access level Blob.
+  Check: `soda` shows access level Blob.
 - **AWS S3:** bucket → **Permissions**: untick **Block all public access**, and add a bucket
   policy that allows `s3:GetObject` for everyone (`"Principal": "*"`).
 - **Google Cloud Storage:** bucket → **Permissions → Grant access**: `allUsers`, role
@@ -211,7 +209,7 @@ Why `Range`: the page reads one gene at a time out of a few large files, asking 
 4,128 to 6,563 of this file" (an HTTP Range request). The rules above allow that. Several
 addresses can share one rule: add one per line (Azure) or inside the `[...]` list.
 
-✅ Check it: open your storage folder address followed by `datasets.json` in your browser (e.g.
+Check it: open your storage folder address followed by `datasets.json` in your browser (e.g.
 `https://smithlabsoda.blob.core.windows.net/soda/export/datasets.json`). You see a page of
 text starting with `{`. An error page means the folder is not public read yet, or the address
 is wrong.
@@ -237,7 +235,7 @@ dataset's own folder instead, e.g. `https://smithlabsoda.blob.core.windows.net/s
 
 ## Step 7. Open your site, check it, and share the link
 
-✅ About two minutes after the commit (the **Actions** tab shows the run), reload your site.
+Check: about two minutes after the commit (the **Actions** tab shows the run), reload your site.
 Your datasets are in the **Dataset** menu and genes load. Check it once in a private browser
 window too.
 
@@ -254,7 +252,7 @@ To use an address such as `https://gliaportal.mgifive.org/SODA/` instead of the 
    **Save**. When GitHub has checked it (minutes to a day), tick **Enforce HTTPS**.
 3. Add `https://gliaportal.mgifive.org` to your storage's CORS rule (Step 5).
 
-✅ Your site is now at `https://gliaportal.mgifive.org/SODA/` (the old github.io address
+Check: your site is now at `https://gliaportal.mgifive.org/SODA/` (the old github.io address
 forwards there).
 
 ---

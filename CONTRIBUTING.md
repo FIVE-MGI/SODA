@@ -22,7 +22,6 @@ example datasets when you can ([README, Quick start](README.md#quick-start)).
    - `python tests/smoke_test.py` must end with **SMOKE TEST PASSED**.
    - For a change to the page, also run the browser tests (Playwright; see
      [REPRODUCE.md, section 7](REPRODUCE.md#7-the-browser-tests)).
-   - `python web/SpatialViewer/deid.py check .` must say `[deid] clean`.
 5. Update the docs that describe what you changed, and add a line to [CHANGELOG.md](CHANGELOG.md).
 6. Open a pull request that says what changed and why, and what you tested.
 

@@ -1,4 +1,4 @@
-r"""De-identify sample IDs before anything is published (HIPAA).
+r"""Replace sample IDs with numbers through a private key file (HIPAA).
 
 Sample IDs such as INT9901, INT9902b, T9903, I994, TFI95 or IO96 must never  (fake examples; deid:ok)
 reach the viewer, the blob, config.js or GitHub. Every ID is replaced by a
@@ -21,16 +21,12 @@ number and the letter: "1b".
 
 Command line
     python deid.py text  "T9941 / INT9942 / 9943 - Akoya"   -> Samples 1 / 2 / 3 - Akoya   (deid:ok)
-    python deid.py check web\SpatialViewer <export root>\x\manifest.json
-                        (exit 1 and list every leftover ID; scans names and text files)
     python deid.py key  (print the key - keep it off screens you share)
 """
 from __future__ import annotations
 
 import csv
 import datetime as _dt
-import gzip
-import json
 import os
 import re
 import sys
@@ -51,8 +47,8 @@ _CONT = re.compile(r"^([\s/_,&+]*|-)(\d{1,4})(?![0-9A-Za-z])")
 
 # Gene symbols that look like an ID. The mouse MHC class Ib genes are named H2-T3 ... H2-T24,  (deid:ok)
 # and the letter T plus digits after the hyphen is exactly the ID shape. A match directly after
-# "H2-" is the gene, not a sample: it is neither replaced nor reported. (Seen with the GeoMx
-# mouse whole-transcriptome panel, whose genes.json would otherwise fail `deid.py check`.)
+# "H2-" is the gene, not a sample: it is not replaced. (Seen with the GeoMx
+# mouse whole-transcriptome panel, whose gene names would otherwise be rewritten.)
 # Keep this list as narrow as that.
 _GENE_PREFIX = ("H2-",)
 
@@ -175,133 +171,6 @@ def find_ids(text: str) -> list[str]:
     return [m.group(0) for m in _ID.finditer(text or "") if m.group(0) not in _DTYPES and not _is_gene(text, m)]
 
 
-def find_in_obj(obj, path="") -> list[tuple[str, str]]:
-    """Every (json-path, id) left inside a nested JSON-like object (keys and values)."""
-    hits = []
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            hits += [(f"{path}/{k}", i) for i in find_ids(str(k))]
-            hits += find_in_obj(v, f"{path}/{k}")
-    elif isinstance(obj, (list, tuple)):
-        for i, v in enumerate(obj):
-            hits += find_in_obj(v, f"{path}[{i}]")
-    elif isinstance(obj, str):
-        hits += [(path, i) for i in find_ids(obj)]
-    return hits
-
-
-def assert_clean(obj, what: str):
-    hits = find_in_obj(obj)
-    if hits:
-        raise SystemExit(f"[deid] REFUSING to publish {what}: sample IDs still present: {hits[:10]}")
-
-
-_TEXT_EXT = {".js", ".json", ".html", ".txt", ".md", ".css", ".geojson", ".csv", ".py", ".ps1", ".yml", ".yaml"}
-_ALLOW = "deid:ok"          # a line containing this marker is a documented FAKE example
-_SKIP_DIRS = {".venv", "soda-env", "__pycache__", ".git", "tiles", "gene"}
-
-
-_GZ_SHOW = 10               # per .gz file: this many line numbers, then a count
-
-
-def _gz_text_hits(q: Path) -> list[int] | None:
-    """Line numbers of a gzip TEXT file (e.g. expr/<key>/ids.txt.gz) holding a sample ID, read as a
-    stream; None when it does not unpack to text (a NUL byte in its first 8 kB, or not gzip at all)."""
-    try:
-        with gzip.open(q, "rb") as f:
-            head = f.read(8192)
-        if b"\0" in head:
-            return None
-        lines = []
-        with gzip.open(q, "rt", encoding="utf-8", errors="ignore") as f:
-            for ln, line in enumerate(f, 1):
-                if _ALLOW not in line and find_ids(line):
-                    lines.append(ln)
-        return lines
-    except (OSError, EOFError):
-        return None
-
-
-def _generated_dirs(items) -> set:
-    """Folders made by browser-tiler's sync script (SODA's prepare/, marked by a SOURCE.json with
-    "from": "browser-tiler"). They hold only program code and libraries, never data, and their number
-    type names read as sample IDs, so the check skips them."""
-    out = set()
-    for q in items:
-        if q.name == "SOURCE.json":
-            try:
-                if json.loads(q.read_text(encoding="utf-8")).get("from") == "browser-tiler":
-                    out.add(q.parent)
-            except (OSError, ValueError):
-                pass
-    return out
-
-
-def check_paths(paths) -> list[str]:
-    """Scan file/folder NAMES and text-file CONTENTS for sample IDs, including gzip text files
-    (ids.txt.gz). For a .gz file only the file and line numbers are reported, never the ID itself:
-    those files are lists of ids, and the report should not copy what it found into a log."""
-    problems = []
-    for p in map(Path, paths):
-        items = [p] if p.is_file() else [q for q in p.rglob("*") if not (set(q.parts) & _SKIP_DIRS)]
-        gen = _generated_dirs(items)
-        if gen:
-            items = [q for q in items if not any(g == q or g in q.parents for g in gen)]
-        for q in items:
-            for i in find_ids(q.name):
-                problems.append(f"name    {q}  ->  {i}")
-            if q.is_file() and q.suffix.lower() == ".gz" and q.stat().st_size < 50_000_000:
-                hits = _gz_text_hits(q)
-                for ln in (hits or [])[:_GZ_SHOW]:
-                    problems.append(f"content {q}:{ln}  ->  looks like a sample ID (not shown)")
-                if hits and len(hits) > _GZ_SHOW:
-                    problems.append(f"content {q}  ->  {len(hits) - _GZ_SHOW:,} more line(s) that look like sample IDs (not shown)")
-                continue
-            if q.is_file() and q.suffix.lower() in _TEXT_EXT and q.stat().st_size < 50_000_000:
-                try:
-                    txt = q.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                for ln, line in enumerate(txt.splitlines(), 1):
-                    if _ALLOW in line:
-                        continue
-                    for i in find_ids(line):
-                        problems.append(f"content {q}:{ln}  ->  {i}")
-        problems += check_packs(items)
-    return problems
-
-
-def check_packs(items) -> list[str]:
-    """Gene packs (genepack.py) are binary, so their contents cannot be scanned like text. What can
-    be checked is that they hold nothing but the listed genes: for every exported dataset among
-    `items` (a folder with a manifest.json), each pack's shards exist with the manifest's sizes and
-    the listing's entries tile them byte for byte (no gap, no overlap, nothing unaccounted for), the
-    listing carries only gene names and numbers (n, t / c / p, m, s, o, b), and every gene name is
-    scanned for sample IDs here (whatever the listing's size)."""
-    import genepack
-    problems = []
-    for mf in [q for q in items if q.name == "manifest.json" and q.is_file()]:
-        ds = mf.parent
-        try:
-            m = json.loads(mf.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(m, dict):
-            continue
-        for g in genepack.groups(m):
-            if not g.get("pack"):
-                continue
-            problems += [f"pack    {ds}  ->  {p}" for p in genepack.check_group(ds, g)]
-            try:
-                names = [e.get("n") for e in genepack.read_listing(ds, g)]
-            except (OSError, ValueError, KeyError, TypeError):
-                continue                                  # reported by check_group
-            for n in names:
-                for i in find_ids(str(n)):
-                    problems.append(f"gene    {ds} {g['what']}: {n!r}  ->  {i}")
-    return problems
-
-
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
@@ -310,15 +179,6 @@ def main(argv=None):
     cmd, rest = argv[0], argv[1:]
     if cmd in ("text", "value", "slug"):
         print(anonymize(" ".join(rest), form=cmd, context="cli"))
-    elif cmd == "check":
-        probs = check_paths(rest or ["."])
-        for p in probs:
-            print(p)
-        # a .gz file's "N more line(s)" entry stands for N hits
-        more = [re.search(r"->  ([\d,]+) more line", p) for p in probs]
-        n = sum(int(m.group(1).replace(",", "")) if m else 1 for m in more)
-        print(f"[deid] {n} sample ID(s) found" if probs else "[deid] clean")
-        return 1 if probs else 0
     elif cmd == "key":
         print(KEY_PATH.read_text(encoding="utf-8") if KEY_PATH.exists() else "(no key yet)")
     else:

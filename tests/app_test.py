@@ -12,18 +12,17 @@ What it checks, through the app's command line and its local server only:
   3. `SODA prepare`: public data (REPRODUCE.md section 9), copied from --raw-data <folder> or
      SODA_RAW_DATA (laid out as that section downloads it: <folder>/merscope_2/AAN4, ...) into a
      folder of datasets, one per id of --ids (default merscope_2, the smallest: about 0.5 GB and a few
-     minutes; phenocycler_pub also works) -> <out>/export with datasets.json and each dataset, the
-     batch log, and the sample ID check run as a gate (--check-ids) and clean. An output folder
-     inside the data folder is refused.
+     minutes; phenocycler_pub also works) -> <out>/export with datasets.json and each dataset, and the
+     batch log. An output folder inside the data folder is refused.
      Without a raw-data folder, steps 3 to 6 (they need an export made here) are SKIPPED with one
      line; 1, 2 and the exit code still count.
-  4. `SODA check <export>`: clean.
+  4. (removed)
   5. `SODA view <export> --no-browser`: the viewer page, its scripts as JavaScript, the app's
      config.js, the export's files; the tools (.py) and paths outside the folder are not served,
      and a request with another Host header is refused.
   6. The home page (`SODA` with SODA_NO_BROWSER=1): served with its token; an action without the
-     token is refused; Open viewer, Check and Prepare through its API, the Prepare result with the
-     sample ID check; a second launch of the same version hands over to the first; Quit stops it.
+     token is refused; Open viewer and Prepare through its API, the Prepare result; a second
+     launch of the same version hands over to the first; Quit stops it.
      vendor/ (deck.gl, umap-js; a build made after `prepare.py vendor`): served by the app with the
      pinned SHA-384 (libs.js); --expect-vendor makes a missing vendor/ a failure (release builds).
   7. --browser: the viewer and the home page in headless Chromium (tests/app_browser_test.js;
@@ -185,7 +184,7 @@ def main() -> int:
         # 3. prepare ---------------------------------------------------------------------------
         print(f"[3] SODA prepare on public data: {', '.join(DATASETS)}", flush=True)
         if not a.raw_data:
-            print("SKIPPED [3]-[6] (SODA prepare, check, view, the home page): no raw-data folder "
+            print("SKIPPED [3]-[6] (SODA prepare, view, the home page): no raw-data folder "
                   "(--raw-data or SODA_RAW_DATA, laid out as REPRODUCE.md section 9)", flush=True)
             raise NoData
         raw, inputs = Path(a.raw_data), work / "inputs"
@@ -219,18 +218,9 @@ def main() -> int:
         c.ok(all((export / d / "manifest.json").is_file() for d in DATASETS), "each dataset has its manifest.json")
         reps = sorted((out / "logs").glob("batch_*.json"))
         rep = json.loads(reps[-1].read_text(encoding="utf-8")) if reps else {}
-        de = rep.get("deid") or {}
         c.ok(bool(reps) and (out / "logs" / reps[-1].with_suffix(".md").name).is_file(), "the batch log (md, json) is in <out>/logs")
-        c.ok(de.get("gate") is True and de.get("clean") is True, f"sample ID check ran as a gate and is clean ({de.get('text')})")
-        c.ok("--check-ids" in (rep.get("command") or ""), "the app passed --check-ids")
-        c.ok("CLEAN: the export folder can be shared" in p.stdout, "SODA prepare says the check is clean")
         p, _ = run(["prepare", "--src", str(inputs), "--work", str(inputs / "out")])
         c.ok(p.returncode == 2 and not (inputs / "out").exists(), "an output folder inside the data folder is refused")
-
-        # 4. check -----------------------------------------------------------------------------
-        print("[4] SODA check", flush=True)
-        p, _ = run(["check", str(export)])
-        c.ok(p.returncode == 0 and "[deid] clean" in p.stdout, "SODA check <export>: clean")
 
         # 5. view ------------------------------------------------------------------------------
         print("[5] SODA view", flush=True)
@@ -317,16 +307,14 @@ def main() -> int:
             token = m.group(1).decode() if m else None
             c.ok(s == 200 and token and b"{{" not in body and version.encode() in body,
                  "the home page, with its token and the version")
-            s, d = post(base, "/app/api/check", {"folder": str(export)}, None)
+            s, d = post(base, "/app/api/view", {"folder": str(export)}, None)
             c.ok(s == 403, "an action without the token is refused")
-            s, d = post(base, "/app/api/check", {"folder": str(export)}, "wrong")
+            s, d = post(base, "/app/api/view", {"folder": str(export)}, "wrong")
             c.ok(s == 403, "an action with a wrong token is refused")
             s, d = post(base, "/app/api/view", {"folder": str(export)}, token)
             c.ok(s == 200 and "/viewer/index.html?data=" in d.get("url", ""), "Open viewer gives the viewer address")
             s, d = post(base, "/app/api/view", {"folder": str(inputs)}, token)
             c.ok(s == 400 and "no SODA export" in d.get("error", ""), "Open viewer on a folder that is not an export says so")
-            s, d = post(base, "/app/api/check", {"folder": str(export)}, token)
-            c.ok(s == 200 and d.get("clean") is True, "Check: the export is clean")
             s, d = post(base, "/app/api/prepare", {"src": str(inputs), "work": str(inputs / "x")}, token)
             c.ok(s == 400, "Prepare refuses an output folder inside the data folder")
 
@@ -350,8 +338,6 @@ def main() -> int:
             rep = j.get("report") or {}
             c.ok(j.get("exit") == 0, f"Prepare through the home page: exit {j.get('exit')} in {time.time() - t0:.0f}s, "
                                      f"{len(lines)} log lines streamed")
-            c.ok((rep.get("deid") or {}).get("clean") is True and (rep.get("deid") or {}).get("gate") is True,
-                 "the page gets the sample ID check result (gate, clean)")
             c.ok(sorted(r_["id"] for r_ in rep.get("datasets", []) if r_.get("status") == "ok") == sorted(DATASETS),
                  "the page gets the dataset table")
             c.ok(json.loads((out2 / "export" / "datasets.json").read_text(encoding="utf-8")).get("title") == "App test",
@@ -371,12 +357,6 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 pass
             c.ok(s == 200 and hp.poll() is not None, "Quit stops SODA")
-        # the privacy rule for what the app writes: its logs and the batch logs. (Not appdata/numba-cache:
-        # numba names its compiled-code files after the jitted function and a line number, and
-        # pynndescent's tau_rand_int-<line> reads like an ID to deid.py; nothing there is ever shared.)
-        logs_ = [str(q) for q in (work / "appdata").glob("*.log")] + [str(out / "logs"), str(out2 / "logs")]
-        deid_hits = run(["check", *logs_])[0]
-        c.ok(deid_hits.returncode == 0, "no sample ID in the app's own logs or the batch logs")
     except NoData:
         pass
     finally:

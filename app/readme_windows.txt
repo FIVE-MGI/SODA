@@ -26,19 +26,17 @@ WHAT IT DOES
   1. Prepare a folder of datasets: pick the folder that holds one folder per
      dataset, and an empty output folder. SODA works out what each dataset is,
      prepares and exports it into <output folder>\export, writes a log table
-     into <output folder>\logs, and checks the export for sample IDs.
+     into <output folder>\logs.
   2. Open viewer: the viewer opens in a new browser tab on the export folder.
      The first time, the viewer needs an internet connection (it loads its map
      library from the web, unless this copy of SODA includes it); after that the
      browser keeps the library. Your data stays on this computer.
-  3. Check a folder for sample IDs: run it on anything before you share it.
 
   Your data folder is only read, never changed. Nothing is uploaded.
 
-SAMPLE IDS
-  Every Prepare ends with the sample ID check. If it says NOT clean, do not
-  upload or share the export folder: rename the dataset folders or labels
-  (docs/DEIDENTIFICATION.md in the SODA repository) and prepare again.
+SAMPLE NAMES
+  Look at every dataset with Open viewer before you upload or share the
+  export folder (docs/DEIDENTIFICATION.md in the SODA repository).
   If your lab keeps a de-identification key, put it at
      %USERPROFILE%\private\soda\sample_id_key.csv
   (or set SPATIALVIZ_KEY to its path) and SODA uses it.
@@ -47,7 +45,6 @@ FOR SCRIPTS
   SODA.exe also works from a command prompt, without the home page:
      SODA.exe prepare --src <data folder> --work <output folder>
      SODA.exe view <export folder>
-     SODA.exe check <folder>
      SODA.exe prepare.py detect <folder>     (any SODA script, as with python)
   SODA.exe --help lists everything.
 

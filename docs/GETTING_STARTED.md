@@ -11,7 +11,7 @@ and what you should see; if you see something else, stop there and look at
 
 SODA shows spatial omics data (a tissue image with genes or proteins measured across it) in a
 web browser. Readers zoom into the tissue like a map, color it by any gene or protein, and see
-which cells or spots are alike (the UMAP and clusters). **Readers install nothing**: they open a
+which cells or spots are alike (the UMAP and clusters). Readers install nothing: they open a
 link.
 
 See it before you start: **[the example datasets](https://sidolans01.mgifive.org/SODA-examples/)**.
@@ -42,7 +42,7 @@ looking.
   and QPTIFF images, or single-cell RNA-seq (`.h5ad`). Exactly what each needs:
   [PREPARING_DATA.md](PREPARING_DATA.md#prepare-in-the-browser-the-prepare-tab).
 - To publish: cloud storage that can serve files to a web page (Microsoft Azure, Amazon S3 or
-  Google Cloud; Box, Google Drive, Dropbox and OneDrive do **not** work) and a free GitHub
+  Google Cloud; Box, Google Drive, Dropbox and OneDrive do do not work) and a free GitHub
   account. Both are explained in [SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md).
 - About 1 to 2 hours the first time, most of it waiting.
 
@@ -52,7 +52,7 @@ colon sample (275 MB, Zenodo record 19450420, CC BY 4.0). Download link:
 gives a folder `AAN4`: in Step A2, choose that folder as your data.
 
 **Many datasets at once, or Python?** The Prepare tab does one dataset at a time. For a batch
-of many datasets, your own marker list, the `deid.py` check, or the paper's exact numbers, use
+of many datasets, your own marker list, or the paper's exact numbers, use
 the notebook: [Advanced: the notebook](#advanced-the-notebook). Most people do not need it.
 
 ## Words you will meet
@@ -78,7 +78,7 @@ Follow [SHARE_YOUR_DATA.md, Step 1](SHARE_YOUR_DATA.md#step-1-make-your-own-copy
 click **Use this template** on https://github.com/FIVE-MGI/SODA, then turn on GitHub Pages.
 It takes about 10 minutes.
 
-✅ You have your site's address, `https://<your GitHub name>.github.io/<your copy>/SODA/`.
+Check: you have your site's address, `https://<your GitHub name>.github.io/<your copy>/SODA/`.
 
 ### Step A2. Choose your data
 
@@ -93,13 +93,13 @@ It takes about 10 minutes.
    also drag the folder or file onto the box. A `.zip` or `.tar.gz` download works as it is.
    Your files are read in this browser tab; nothing is uploaded.
 
-✅ **2 What we found** says what kind of data it is and what it found. If it names a missing
+Check: **2 What we found** says what kind of data it is and what it found. If it names a missing
 file, or the wrong kind of data, open **Not right? Add files or say what it is**: **Add more
 files...** adds the missing file (for example the microscope image for Visium), and **This data
 is:** with **Look again** says what the data is.
 
-4. Under **3 Settings**, the usual settings are already filled in, so you can just go on. Look at
-   **Dataset name (used in the link)**: **it is shown on the website**, so use a plain name such
+4. Under **3 Settings**, the usual settings are already filled in, so you can go on. Look at
+   **Dataset name (used in the link)**: it is shown on the website, so use a plain name such
    as `mouse_brain_hd`, never a patient ID, a sample number or a date. **Title shown in SODA** is
    the name people see in the dataset list. The rest is under **More options** (what each one
    does: [PREPARING_DATA.md](PREPARING_DATA.md)).
@@ -113,12 +113,12 @@ is:** with **Look again** says what the data is.
 4. Click **Start**, and pick the `export` folder you made in Step A2. If the browser asks
    whether this site may see and save files in that folder, allow it.
 
-✅ **Working...** shows a progress bar for **Everything** and one line per step. Large datasets
+Check: **Working...** shows a progress bar for **Everything** and one line per step. Large datasets
 take a while (minutes to an hour). **Keep this browser tab open**: closing or reloading it
 stops the work. You can use other programs, or SODA's other tabs, meanwhile. If it stopped,
 start again with the same folder: the work already done is kept.
 
-✅ **All done**, and a **Quick look** at the smallest picture of each channel: if these look
+Check: **All done**, and a **Quick look** at the smallest picture of each channel: if these look
 like your image, it worked. Your `export` folder now holds a folder named after your dataset
 and a file called `datasets.json`.
 
@@ -139,7 +139,7 @@ may ask whether the site may view the files, or say it will "upload" them: allow
 leaves your computer; the files are read in this browser tab only. (On a page that already
 shows data, the same button is at the bottom of the dataset list.)
 
-✅ Your dataset opens. Zoom in, search a gene, try **Tissue | Side by side | UMAP**: every
+Check: your dataset opens. Zoom in, search a gene, try **Tissue | Side by side | UMAP**: every
 dataset looks right.
 
 Then go to [Part B](#part-b-put-it-online) with your `export` folder.
@@ -156,7 +156,7 @@ Your `export` folder is ready. Follow [SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md) f
 - **Step 6-7:** paste your storage folder's address into `web/SpatialViewer/config.js` in your
   copy, then open your site and share its address.
 
-✅ Your site, `https://<your GitHub name>.github.io/<your copy>/SODA/`, lists your datasets and
+Check: your site, `https://<your GitHub name>.github.io/<your copy>/SODA/`, lists your datasets and
 genes load.
 
 **Adding datasets later:** prepare the new dataset into the same `export` folder (tick the
@@ -182,8 +182,7 @@ More: [SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md) and the [README](../README.md#tro
 
 Most people do not need this part. The notebook (`notebooks/SODA_pipeline.ipynb`) prepares
 your data with Python instead of the Prepare tab. Use it to prepare a whole folder of datasets
-in one run, to use your own marker list, to run the `deid.py` check with your de-identification
-key, or to get the paper's exact numbers (the browser's UMAP and clusters are made the same way,
+in one run, to use your own marker list, or to get the paper's exact numbers (the browser's UMAP and clusters are made the same way,
 but do not match Python's to the last digit). It needs Python and about 15 minutes to install.
 
 | Word | Meaning |
@@ -244,7 +243,7 @@ bash install.sh
 soda-env/bin/python -m pip install jupyter
 ```
 
-✅ The second line ends with **`SODA is installed`**; the third ends with `Successfully installed`.
+Check: the second line ends with **`SODA is installed`**; the third ends with `Successfully installed`.
 Everything goes into the `soda-env` folder inside `soda`; nothing else on your computer changes.
 
 ---
@@ -277,7 +276,7 @@ never in the notebook. In VS Code, **Terminal → New Terminal** opens one alrea
 folder.
 
 Run the first code cell (under **0. Setup**): click in it, press **Shift + Enter**.
-✅ No line says `MISSING` or `WRONG VERSION`.
+Check: no line says `MISSING` or `WRONG VERSION`.
 
 ### Step 5. Make a work folder and put your data in it
 
@@ -292,7 +291,7 @@ SODA_work/
     tumour_xenium/         ← a Xenium output folder, exactly as the instrument wrote it
 ```
 
-Copy (don't move) your instrument's files into them. **The folder name is shown on the website**:
+Copy (don't move) your instrument's files into them. The folder name is shown on the website:
 use a plain name such as `mouse_brain_hd`, never a patient ID, a sample number or a date.
 
 ### Step 6. Settings
@@ -310,25 +309,21 @@ use a plain name such as `mouse_brain_hd`, never a patient ID, a sample number o
 
 Run these sections in order; each says when it is done.
 
-1. **1. Put your files here**: ✅ lists your dataset folders.
-2. **2. Check the inputs**: one table per dataset. ✅ **certain**.
+1. **1. Put your files here**: it lists your dataset folders.
+2. **2. Check the inputs**: one table per dataset. Each should say **certain**.
    - **NOT SURE: pick one**: the table prints a line to copy into the `OPTIONS` cell; paste it, run again.
    - **missing**: a file the instrument writes is not in the folder; the table names it.
    - To give a dataset a nicer name, add to `OPTIONS`: `"mouse_brain_hd": {"label": "Mouse brain, Visium HD"},`
-3. **3. Prepare**: the slow step (minutes to an hour per dataset). ✅ no `FAILED`.
-4. **4. Export**: ✅ `SODA_work/export/` now holds one folder per dataset and a `datasets.json`.
-5. **5. De-identification check**: scans the export for anything that looks like a sample ID.
-   ✅ ends with `[deid] clean` (or says it was skipped: then read your names yourself). If it lists
-   names, rename the folder or label, delete that dataset's folder in `export/` and `cache/`,
-   and run 3 to 5 again.
-6. **6. Look before you upload**: run `sizes()`, then `preview()`, and click the **first link**.
-   Your data opens in your browser, **only on your computer**. ✅ every dataset looks right.
+3. **3. Prepare**: the slow step (minutes to an hour per dataset). Check: no `FAILED`.
+4. **4. Export**: `SODA_work/export/` now holds one folder per dataset and a `datasets.json`.
+5. **5. Look before you upload**: run `sizes()`, then `preview()`, and click the **first link**.
+   Your data opens in your browser, **only on your computer**. Check: every dataset looks right.
    Then run `stop_preview()` (delete the `#` at its start first).
 
-Then put `SODA_work/export` online as in [Part B](#part-b-put-it-online). Section 7 of the
+Then put `SODA_work/export` online as in [Part B](#part-b-put-it-online). Section 6 of the
 notebook can print the upload command and test your storage the way a browser would. Put your
 storage folder's address in `CLOUD_URL` (Settings cell) and your site's address in `SODA_PAGE`
-(Advanced settings), run both cells, then Section 7 and `test_link()`.
+(Advanced settings), run both cells, then Section 6 and `test_link()`.
 
 **Adding datasets later:** put the new folder with the others, run the notebook again (datasets
 already done are skipped), and upload the `export` folder again (replace existing files).
@@ -342,4 +337,3 @@ already done are skipped), and upload the `export` folder again (replace existin
 | Step 4: `jupyter` not found | Step 3's third line did not finish: run it again |
 | Step 7.2: NOT SURE / missing | follow what the table says; what each instrument needs: [PREPARING_DATA.md](PREPARING_DATA.md) |
 | Step 7.3: a dataset failed with "ran out of memory" | prepare one dataset at a time, or use a computer with more memory ([how much](REFERENCE.md#requirements)) |
-| Step 7.5: names listed | rename and redo, as Step 7.5 says |

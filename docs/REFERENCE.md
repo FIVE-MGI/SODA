@@ -7,10 +7,10 @@ the repository. New to SODA? Start with the [README's quick start](../README.md#
 
 ## Features
 
-- **Three tabs, one job each.** The controls sit beside the picture in three tabs: **View**
+- **Four tabs, one job each.** The controls sit beside the picture in four tabs: **View**
   (image and stains, genes, molecules, outlines), **Analyze** (clusters and selection, draw a
   region, volcano plot, heatmap and violin) and **Share** (save image, save / load, a link,
-  compare side by side, dataset details, about and help). A tab shows only when the dataset has something for it.
+  compare side by side, dataset details, about and help) and **Prepare** (make a dataset from your own files, in this browser). A tab shows only when the dataset has something for it.
   The tools few people need are under **More options** at the end of their tab (View: Colour
   by a value; Analyze: Your own results, Quality filter). Sections fold,
   and a folded one says its state on its header ("3 stains on", "Leiden 0.6", "12% removed");
@@ -74,7 +74,7 @@ the repository. New to SODA? Start with the [README's quick start](../README.md#
   panels, with common marker-name aliases) are used by default; peripheral nerve lists are
   included too.
 - **Draw a region (circle → UMAP).** Draw circles or freehand shapes on the tissue and get a UMAP, with
-  optional Leiden clusters, of just the bins inside, computed in the browser. Drag a box or
+  optional Leiden clusters, of only the bins inside, computed in the browser. Drag a box or
   a loop over dots in its UMAP (Shift or **+** adds more) to light those bins on the slide,
   and **Show on slide** (above the picture) to frame them. Save the shapes and every parameter to redo it later.
 - **Quality filter (per-bin QC).** Histograms of total counts, genes detected and % mitochondrial per bin,
@@ -130,10 +130,9 @@ the repository. New to SODA? Start with the [README's quick start](../README.md#
   with automatically placed labels, plus up to twelve gene expression panels.
 - **Host it yourself.** Static files work on any web host. Optional password protection
   for private data on Azure.
-- **De-identification tools.** Sample IDs are replaced by numbers through a private key,
-  and a check command gates uploads. They know only our lab's ID formats: edit `_ID` in
-  `deid.py` for yours first (see [DEIDENTIFICATION.md](DEIDENTIFICATION.md)). Barcode and
-  cell id lists are in an export by default and are checked for sample IDs; `--no-ids` leaves them out.
+- **De-identification tools.** Sample IDs are replaced by numbers through a private key
+  (see [DEIDENTIFICATION.md](DEIDENTIFICATION.md)). Barcode and
+  cell id lists are in an export by default; `--no-ids` leaves them out.
 
 <!-- SCREENSHOT PLACEHOLDER: docs/img/side_by_side.png
      A public example in Side by side mode: tissue on the left, its UMAP on the right, both
@@ -225,14 +224,14 @@ To test the code: `python tests/smoke_test.py`. What it runs and what it needs i
 
    **Barcode and cell id lists are included by default.** The export holds each layer's barcodes or
    cell ids (`expr/<layer>/ids.txt.gz`), as Loupe Browser, Xenium Explorer and Vitessce keep them, so
-   people can save the bins inside a shape they draw with their barcodes. Every list is checked for
-   sample IDs first (and, for the instruments SODA knows, against the instrument's id format); a list
+   people can save the bins inside a shape they draw with their barcodes. For the instruments SODA knows,
+   every list is checked against the instrument's id format first; a list
    that fails is left out with a message, never printing the ids. The check catches the usual
    mistakes: **you, the data owner, are responsible for what you publish.** To leave every list out,
    set **Barcode / cell id files** to **off** under **More options** in the Prepare tab, add
    `--no-ids` to `prepare.py export` (or `prepare.py batch`, `SODA prepare`), or set
    `INCLUDE_IDS = False` in the notebook ([ADVANCED.md](ADVANCED.md#barcode-and-cell-id-lists)).
-2. **[De-identify and check](DEIDENTIFICATION.md)** before anything leaves your
+2. **[De-identify](DEIDENTIFICATION.md)** before anything leaves your
    computer.
 3. **[Share it](SHARE_YOUR_DATA.md):** copy SODA on GitHub ("Use this template"), turn on
    GitHub Pages, upload the export folder to your own cloud storage, and paste the storage
@@ -260,7 +259,7 @@ the dataset list.
   `?data=` link can name). A `.zip` of any of them works too (**Open a .zip**). A folder
   without `manifest.json` gets a message saying what is missing.
 - **Nothing leaves your computer.** The page reads the files in that browser tab only; it
-  sends nothing anywhere. One gene is read as just its bytes out of the gene pack.
+  sends nothing anywhere. One gene is read as only its bytes out of the gene pack.
 - **Browsers:** Chrome and Edge use their folder picker and remember the folder: after a
   reload, one click (**Open ... again**) opens it again. Firefox and Safari use the browser's
   folder dialog, which may say "upload" (nothing is uploaded); after a reload, pick the folder
@@ -328,7 +327,7 @@ way at desktop size.
 
 **Phones and tablets** open the same page and link; the layout follows the screen.
 
-- On a phone held upright the map fills the screen and the three tabs are a bar along the
+- On a phone held upright the map fills the screen and the tabs are a bar along the
   bottom: tap a tab to open its controls in a sheet over the lower half, tap it again (or
   the sheet's handle) to close it, drag the handle for more or less of it. The dataset
   picker and the view buttons float at the top of the map. Side by side puts the tissue

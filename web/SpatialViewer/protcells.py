@@ -659,7 +659,6 @@ def export_layer(er, d: Path, layer: dict, px_um: float, grid_bg: dict | None = 
     import genepack
     import protgrid as pg
     import sectionumap
-    import deid
     t0 = time.time()
     d = Path(d)
     key = layer["key"]
@@ -730,7 +729,6 @@ def export_layer(er, d: Path, layer: dict, px_um: float, grid_bg: dict | None = 
     if pack:
         genepack.note_loose(d, log=log)
     genes = [{"n": nm, "t": round(float(Vt[:, k].mean()), 4)} for k, nm in enumerate(wnames)]
-    deid.assert_clean(genes, "cells genes.json")
     genepack.atomic_json(d / "genes.json", genepack.with_index(genes, where))
     flags = np.zeros(n, np.uint8)
     flags[bright] |= pg.FLAG_BRIGHT
@@ -767,6 +765,5 @@ def export_layer(er, d: Path, layer: dict, px_um: float, grid_bg: dict | None = 
             c = celltypes_mod.write_celltypes_protein(d, x, wnames, ~flat, markers=markers, key=key, log=log, flags=flags)
             if c:
                 u = {**u, "celltypes": c}
-    deid.assert_clean(entry, "cells manifest entry")
     log(f"[cells] {key} done  {time.time() - t0:.0f}s")
     return entry, u

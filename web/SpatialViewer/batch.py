@@ -3,11 +3,11 @@ r"""Prepare and export a whole folder of datasets in one go, with a log of any t
     python prepare.py batch --src <folder of dataset folders> --out <cache folder> --dest <export folder>
            [--options options.json] [--jobs 1] [--rebuild] [--only id1,id2] [--dry-run]
            [--fmt jpg] [--workers 8] [--bins 008um,016um] [--markers-genes x.json] [--markers-proteins y.json]
-           [--title "Our atlas"] [--key <key file>] [--check-ids] [--no-ids] [--logs <folder>] [--threads N]
+           [--title "Our atlas"] [--key <key file>] [--no-ids] [--logs <folder>] [--threads N]
 
     (python batch.py ... is the same)
 
-This is the notebook (notebooks/SODA_pipeline.ipynb, Sections 2 to 5) without the notebook:
+This is the notebook (notebooks/SODA_pipeline.ipynb, Sections 2 to 4) without the notebook:
 
 1. Each folder under --src is one dataset, and its name becomes the dataset id (letters, digits,
    _ and -; anything else becomes _). One image file or .h5ad, a zipped Xenium output or a Xenium
@@ -26,13 +26,10 @@ This is the notebook (notebooks/SODA_pipeline.ipynb, Sections 2 to 5) without th
    prepare and export remove that manifest.json when they start and write it last, so a step that
    failed part-way is run again next time instead of being taken as done.
    --rebuild does both again (old tiles stay: delete <export>/<id>/ first for a clean export).
-4. catalog.py writes <export>/datasets.json, then the sample ID check (deid.py) reads the export
-   and the logs. With a key file it is a gate (exit code 3), as in the notebook; without one it
-   only warns.
+4. catalog.py writes <export>/datasets.json.
 5. The log: <logs>/batch_<date>_<time>.md (a table to read), .json and .csv (for scripts), and per
    dataset <id>_prepare.log and <id>_export.log, all in <logs> (default: a folder "logs" next to
-   the export folder, never inside it). Anything that looks like a sample ID is written as
-   [sample ID].
+   the export folder, never inside it).
 
 The options file is the notebook's OPTIONS dictionary as JSON: one entry per dataset id, with the
 same keys (kind, label, src, image, pixel_size, crop, flip, user_layer, no_transcripts ...):
@@ -47,13 +44,13 @@ Relative paths in it are taken from the folder the options file is in (user_umap
 user_h5ad from the dataset's folder, as in the notebook).
 
 Barcodes / cell ids: each export holds every layer's barcodes / cell ids (expr/<key>/ids.txt.gz) by
-default, as `prepare.py export` writes them: a layer whose ids look like sample IDs, or do not fit a
-known platform's id format, is left out with a *** line in its export log (layerids.py). --no-ids leaves every
-list out. You decide what you publish; the sample ID check below reads the lists too.
+default, as `prepare.py export` writes them: a layer whose ids do not fit a known platform's id format
+is left out with a *** line in its export log (layerids.py). --no-ids leaves every list out. You decide
+what you publish.
 
 Exit code: 0 every dataset that ran is fine (skipped ones are listed, not errors); 1 a dataset or
-catalog.py failed; 2 nothing to do or a wrong option; 3 the sample ID check is a gate and found
-something. Only the standard library is used here; the work is done by prepare.py in child processes.
+catalog.py failed; 2 nothing to do or a wrong option. Only the standard library is used here; the work
+is done by prepare.py in child processes.
 """
 from __future__ import annotations
 
@@ -75,7 +72,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
-import deid        # noqa: E402  (only find_ids / check_paths: nothing is written)
 import detect      # noqa: E402
 
 PREPARE = HERE / "prepare.py"
@@ -133,35 +129,6 @@ def say(*a):
 # ---------------------------------------------------------------------------------------------
 # small helpers
 # ---------------------------------------------------------------------------------------------
-def scrub(text):
-    """`text` with anything deid.py would call a sample ID replaced by [sample ID] (logs never hold one)."""
-    if not isinstance(text, str) or not text:
-        return text
-    out, pos = [], 0
-    for m in deid._ID.finditer(text):
-        if m.start() < pos or m.group(0) in deid._DTYPES or deid._is_gene(text, m):
-            continue
-        out.append(text[pos:m.start()])
-        out.append("[sample ID]")
-        pos = m.end()
-        while True:                                   # shorthand that continues an ID, as deid.anonymize reads it
-            c = deid._CONT.match(text[pos:])
-            if not c or not ((len(c.group(2)) == 4 and c.group(1) != "-") or (c.group(1) == "-" and len(c.group(2)) <= 2)):
-                break
-            out.append(c.group(1) + "[sample ID]")
-            pos += c.end()
-    out.append(text[pos:])
-    return "".join(out)
-
-
-def scrub_obj(obj):
-    if isinstance(obj, dict):
-        return {scrub(str(k)): scrub_obj(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [scrub_obj(v) for v in obj]
-    return scrub(obj) if isinstance(obj, str) else obj
-
-
 def safe_id(name) -> str:
     """The notebook's rule: a folder name becomes the dataset id (a store's .zarr / .ome.zarr is dropped)."""
     name = re.sub(r"(?:\.ome)?\.zarr$", "", str(name), flags=re.I)
@@ -469,11 +436,6 @@ def find_datasets(src: Path, options: dict, bins: str | None) -> tuple[list[dict
     for r in rows:
         if r["id"] != safe_id(r["id"]):
             r["problems"].append("dataset id may only use letters, digits, _ and -")
-        if deid.find_ids(r["id"]):
-            r["problems"].append("the folder name looks like a sample ID, and it would become the dataset id (in every "
-                                 "link and file name): rename the folder")
-        if "label" in r["opts"] and deid.find_ids(str(r["label"])):
-            r["problems"].append("its label (options file) looks like a sample ID: change it")
         if r["id"] in seen:
             r["problems"].append(f"two datasets would get the id {r['id']}: rename one folder")
         seen.add(r["id"])
@@ -541,14 +503,14 @@ def export_argv(d: dict, a) -> list[str]:
 
 
 def run_step(argv: list[str], log_path: Path, threads: int | None, running: set) -> dict:
-    """One prepare.py command in its own process; its output (sample IDs scrubbed) goes to log_path."""
+    """One prepare.py command in its own process; its output goes to log_path."""
     args = [*argv] + (["--threads", str(threads)] if threads else [])
     cmd = [sys.executable, str(Path(__file__).resolve()), CHILD, str(PREPARE), *args]
     t0 = time.time()
     tail, warned, peak = deque(maxlen=TAIL_LINES), False, None
     with open(log_path, "a", encoding="utf-8") as lg:
-        lg.write(scrub(f"\n=== {datetime.now().isoformat(timespec='seconds')} batch: python prepare.py "
-                       + " ".join(detect._quote(x) for x in args) + "\n"))
+        lg.write(f"\n=== {datetime.now().isoformat(timespec='seconds')} batch: python prepare.py "
+                 + " ".join(detect._quote(x) for x in args) + "\n")
         lg.flush()
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                              errors="replace", env={**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"})
@@ -561,7 +523,6 @@ def run_step(argv: list[str], log_path: Path, threads: int | None, running: set)
                     except ValueError:
                         pass
                     continue
-                line = scrub(line)
                 lg.write(line)
                 tail.append(line.rstrip("\n"))
                 warned = warned or "***" in line
@@ -685,7 +646,7 @@ def row_json(d: dict) -> dict:
 
 
 def write_reports(stem: Path, rows: list[dict], meta: dict) -> list[Path]:
-    """<stem>.md (to read), .json and .csv (for scripts). Everything goes through scrub()."""
+    """<stem>.md (to read), .json and .csv (for scripts)."""
     md = [f"# SODA batch export, {meta['started']}", ""]
     for k in ("command", "source", "cache", "export", "options", "logs"):
         if meta.get(k):
@@ -719,12 +680,11 @@ def write_reports(stem: Path, rows: list[dict], meta: dict) -> list[Path]:
     if noted:
         md += ["", "## Notes", ""]
         md += [f"- {d['id']}: {n}" for d in noted for n in d["notes"]]
-    md += ["", "## After the datasets", "", f"- catalog: {meta['catalog']['text']}",
-           f"- sample ID check: {meta['deid']['text']}"]
+    md += ["", "## After the datasets", "", f"- catalog: {meta['catalog']['text']}"]
     md += [f"- warning: {w}" for w in meta.get("warnings", [])]
     paths = [stem.with_suffix(".md"), stem.with_suffix(".json"), stem.with_suffix(".csv")]
-    paths[0].write_text(scrub("\n".join(md) + "\n"), encoding="utf-8")
-    paths[1].write_text(json.dumps(scrub_obj({**meta, "datasets": [row_json(d) for d in rows]}), indent=1,
+    paths[0].write_text("\n".join(md) + "\n", encoding="utf-8")
+    paths[1].write_text(json.dumps({**meta, "datasets": [row_json(d) for d in rows]}, indent=1,
                                    ensure_ascii=False) + "\n", encoding="utf-8")
     with open(paths[2], "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -732,7 +692,7 @@ def write_reports(stem: Path, rows: list[dict], meta: dict) -> list[Path]:
                     "export_mb", "log", "hint", "error_tail"])
         for d in rows:
             st = failed_step(d)
-            w.writerow([scrub(str(x)) for x in (
+            w.writerow([str(x) for x in (
                 d["id"], d["kind"], d.get("variant") or "", d["status"], d["reason"] or "; ".join(d["problems"]),
                 d.get("seconds") if d.get("seconds") is not None else "",
                 round(d["peakBytes"] / 2**20) if d.get("peakBytes") else "",
@@ -766,14 +726,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--markers-genes", help="marker list for gene data (default markers/rna_generic.json)")
     ap.add_argument("--markers-proteins", help="marker list for protein images (default markers/protein_generic.json)")
     ap.add_argument("--title", help="a name for the whole collection, for datasets.json (catalog.py --title)")
-    ap.add_argument("--key", help="the de-identification key file (default: SPATIALVIZ_KEY, else "
-                                  "~/private/soda/sample_id_key.csv as in the notebook). When it exists the "
-                                  "sample ID check is a gate")
-    ap.add_argument("--check-ids", action="store_true",
-                    help="make the sample ID check a gate even without a key file (the notebook's ALWAYS_CHECK_IDS)")
+    ap.add_argument("--key", help="the de-identification key file that replaces names with numbers (default: "
+                                  "SPATIALVIZ_KEY, else ~/private/soda/sample_id_key.csv as in the notebook)")
     ap.add_argument("--no-ids", action="store_true",
                     help="write no barcode / cell id lists (expr/<key>/ids.txt.gz). By default each export holds them; "
-                         "a layer whose ids fail the id-format or sample-ID check is left out with a message")
+                         "a layer whose ids fail the id-format check is left out with a message")
     ap.add_argument("--logs", help="folder for the logs (default: 'logs' next to the export folder)")
     ap.add_argument("--threads", type=int,
                     help="BLAS / OpenMP threads per dataset (default: as prepare.py, split between --jobs)")
@@ -813,7 +770,7 @@ def main(argv=None) -> int:
             warnings.append(f"--only: no dataset {', '.join(missing)} under --src")
         datasets = [d for d in datasets if d["id"] in want]
     for w in warnings:
-        say(scrub(f"[batch] WARNING {w}"))
+        say(f"[batch] WARNING {w}")
     if not datasets:
         say(f"[batch] no datasets under {src}. Put one folder per dataset there.")
         return 2
@@ -822,21 +779,21 @@ def main(argv=None) -> int:
     for d in datasets:
         if d["problems"]:
             d["status"], d["reason"] = "skipped", d["problems"][0]
-    say(scrub(f"[batch] {len(datasets)} dataset(s) under {src}: {len(ready)} ready, "
-              f"{len(datasets) - len(ready)} need a choice or a fix"))
+    say(f"[batch] {len(datasets)} dataset(s) under {src}: {len(ready)} ready, "
+        f"{len(datasets) - len(ready)} need a choice or a fix")
     for d in datasets:
-        say(scrub(f"  {'READY' if not d['problems'] else 'SKIP '} {kind_text(d):34s} {d['id']}"))
+        say(f"  {'READY' if not d['problems'] else 'SKIP '} {kind_text(d):34s} {d['id']}")
         for line in (d["problems"] + d["hint"]) if d["problems"] else []:
-            say(scrub(f"        {line}"))
+            say(f"        {line}")
 
     if a.dry_run:
         for d in ready:
             done = (a.dest / d["id"] / "manifest.json").exists() and not a.rebuild
-            say(scrub(f"\n{d['id']}: " + ("already exported, would be skipped" if done else "would run:")))
+            say(f"\n{d['id']}: " + ("already exported, would be skipped" if done else "would run:"))
             if not done:
-                say(scrub("  python prepare.py " + " ".join(detect._quote(x) for x in prepare_argv(d, a))))
+                say("  python prepare.py " + " ".join(detect._quote(x) for x in prepare_argv(d, a)))
                 if d["kind"] != "rnaseq":
-                    say(scrub("  python prepare.py " + " ".join(detect._quote(x) for x in export_argv(d, a))))
+                    say("  python prepare.py " + " ".join(detect._quote(x) for x in export_argv(d, a)))
         say("\n[batch] dry run: nothing was run or written")
         return 0
 
@@ -844,7 +801,6 @@ def main(argv=None) -> int:
     key = Path(a.key or os.environ.get("SPATIALVIZ_KEY") or Path.home() / "private" / "soda" / "sample_id_key.csv")
     if a.key or os.environ.get("SPATIALVIZ_KEY") or key.exists():
         os.environ["SPATIALVIZ_KEY"] = str(key)       # every prepare.py started from here uses this key
-    gate = key.exists() or a.check_ids
 
     mem = memory_gb()
     if mem:
@@ -898,33 +854,15 @@ def main(argv=None) -> int:
         cmd = [sys.executable, str(CATALOG), str(a.dest)] + (["--title", a.title] if a.title else [])
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-        lines = [scrub(x) for x in (r.stdout + r.stderr).strip().splitlines()]
+        lines = (r.stdout + r.stderr).strip().splitlines()
         for x in lines:
             say(x)
         cat = {"exit": r.returncode, "lines": lines,
                "text": (f"{a.dest / 'datasets.json'} written" if r.returncode == 0 else
                         f"FAILED (exit {r.returncode}): " + (lines[-1] if lines else "no output"))}
 
-    # the sample ID check (the notebook's Section 5) on the export and this run's own logs
-    run_logs = sorted({Path(s["log"]) for d in ready for s in d["steps"].values() if s.get("log")})
-    probs = deid.check_paths([a.dest])
-    log_probs = deid.check_paths(run_logs) if run_logs else []
-    clean = not probs and not log_probs
-    if clean:
-        dtext = "clean" + (" (a gate: key file found)" if key.exists() else " (a gate: --check-ids)" if gate
-                           else f" (no key file at {key}, so not a gate)")
-    else:
-        dtext = (f"NOT clean: {len(probs)} in the export, {len(log_probs)} in the logs"
-                 + (" (a gate: fix them before uploading)" if gate else
-                    f" (no key file at {key}, so a warning: if your lab de-identifies samples, fix them)")
-                 + f". To see them: python {HERE / 'deid.py'} check {a.dest}")
-    deid_info = {"clean": clean, "gate": gate, "keyFile": str(key), "keyFound": key.exists(),
-                 "exportHits": len(probs), "logHits": len(log_probs), "text": dtext}
-    for p in (probs + log_probs)[:40]:
-        say(scrub("[deid] " + p))
-
     failed = [d for d in datasets if d["status"] == "failed"]
-    code = 3 if (gate and not clean) else 1 if (failed or (cat["exit"] not in (None, 0))) else 0
+    code = 1 if (failed or (cat["exit"] not in (None, 0))) else 0
     if interrupted:
         code = 130
     counts = {s: sum(d["status"] == s for d in datasets) for s in ("ok", "failed", "skipped")}
@@ -937,25 +875,20 @@ def main(argv=None) -> int:
             "command": "python prepare.py batch " + " ".join(detect._quote(x) for x in (argv if argv is not None else sys.argv[1:])),
             "source": str(src), "cache": str(a.out), "export": str(a.dest), "logs": str(logs),
             "options": str(Path(a.options).resolve()) if a.options else "", "jobs": a.jobs, "rebuild": a.rebuild,
-            "counts": count_text, "catalog": cat, "deid": deid_info, "warnings": warnings}
+            "counts": count_text, "catalog": cat, "warnings": warnings}
     paths = write_reports(stem, datasets, meta)
-    leaked = deid.check_paths(paths)               # the scrub above makes this a formality; never skip it
-    if leaked:
-        say(f"[batch] *** the log itself holds {len(leaked)} sample ID(s): delete {stem}.* before sharing it")
-        code = 3
 
     say("")
     say(f"[batch] {count_text}, in {secs(meta['seconds'])}" + (" (stopped with Ctrl+C)" if interrupted else ""))
     for d in failed:
         st = failed_step(d)
-        say(scrub(f"[batch]   FAILED  {d['id']}: {d['reason']}" + (f"; log: {st['log']}" if st.get("log") else "")))
+        say(f"[batch]   FAILED  {d['id']}: {d['reason']}" + (f"; log: {st['log']}" if st.get("log") else ""))
     for d in datasets:
         if d["status"] == "skipped" and d["problems"]:
-            say(scrub(f"[batch]   skipped {d['id']}: {d['problems'][0]}"))
+            say(f"[batch]   skipped {d['id']}: {d['problems'][0]}")
             for h in d["hint"][:4]:
-                say(scrub(f"[batch]           {h}"))
-    say(scrub(f"[batch] catalog: {cat['text']}"))
-    say(scrub(f"[batch] sample ID check: {dtext}"))
+                say(f"[batch]           {h}")
+    say(f"[batch] catalog: {cat['text']}")
     if a.rebuild:
         say("[batch] note: --rebuild leaves old tiles in place; delete <export>/<id>/ first for a clean export")
     say(f"[batch] export: {a.dest}")

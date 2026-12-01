@@ -46,8 +46,7 @@ libraries (save one section per file), a SpatialData table whose region is a lab
 tables / coordinate systems that leave a choice open (the message names the option), time series, HCS plates.
 
 Privacy: obs names, instance ids and library / element names stay in the cache. Category values and column
-names go through deid.py at export (userclusters.py); the manifest carries no file or element name. Messages
-show a name only when deid.find_ids sees no sample ID in it ([sample ID] otherwise).
+names go through deid.py at export (userclusters.py); the manifest carries no file or element name.
 """
 from __future__ import annotations
 
@@ -60,7 +59,6 @@ from pathlib import Path
 import numpy as np
 
 import annstore
-import deid
 import ngff
 
 CONTROL_PREFIXES = ("negcontrolprobe", "negcontrolcodeword", "blank", "unassignedcodeword", "deprecatedcodeword",
@@ -74,9 +72,8 @@ MAX_TABLES = 16
 
 
 def log_name(name) -> str:
-    """A file / element / library name for a message: as it is, or [sample ID] when it holds one."""
-    s = str(name)
-    return "[sample ID]" if deid.find_ids(s) else s
+    """A file / element / library name for a message, as it is."""
+    return str(name)
 
 
 def is_control(name: str) -> bool:

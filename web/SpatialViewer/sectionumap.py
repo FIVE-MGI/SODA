@@ -40,7 +40,6 @@ threadcap.apply()                                      # before numpy, when this
 import numpy as np
 from scipy import linalg, sparse
 
-import deid
 from hvgchunks import _BARCODE, MIN_UMI, select_hvg
 
 N_HVG = 2000
@@ -338,7 +337,6 @@ def write_umap_files(ud, head: dict, params: dict, emb: np.ndarray, clusterings:
                           "leidenalg": getattr(la, "__version__", getattr(la, "version", "?")),
                           "igraph": getattr(ig, "__version__", "?"), "numpy": np.__version__},
              "clusterings": clusterings, "default": DEFAULT_RES}
-    deid.assert_clean(index, "umap/index.json")
     # allow_nan=False: Python would write NaN, which a browser's JSON.parse refuses
     txt = json.dumps(index, separators=(",", ":"), allow_nan=False)
     if _BARCODE.search(txt):

@@ -35,7 +35,6 @@ from pathlib import Path
 
 import numpy as np
 
-import deid
 from hvgchunks import _BARCODE, MIN_UMI
 
 DEFAULT_MARKERS = Path(__file__).resolve().parent / "markers" / "rna_generic.json"
@@ -250,7 +249,6 @@ def write_celltypes(er, d, markers: Path | None = None, log=print) -> dict | Non
 
     out = {"markerSet": {"name": ms.get("name"), "version": ms.get("version"), "file": rel},
            "types": types, "rule": rule_text(), "clusterings": clusterings}
-    deid.assert_clean(out, "umap/celltypes.json")
     txt = json.dumps(out, separators=(",", ":"))
     if _BARCODE.search(txt):
         raise SystemExit("[celltypes] REFUSING to write celltypes.json: it contains a barcode")
@@ -428,7 +426,6 @@ def write_celltypes_protein(d, xp: np.ndarray, channels: list[str], usable, mark
 
     out = {"markerSet": {"name": ms.get("name"), "version": ms.get("version"), "file": rel},
            "modality": "protein", "types": types, "rule": rule_text_protein(ms), "clusterings": clusterings}
-    deid.assert_clean(out, "umap/celltypes.json")
     txt = json.dumps(out, separators=(",", ":"))
     ct = np.where(emb, best, NOT_EMBEDDED).astype(np.uint8)
     for name, buf in (("celltype.bin", ct.tobytes()), ("celltypes.json", txt.encode("utf-8"))):

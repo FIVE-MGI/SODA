@@ -37,22 +37,20 @@ WHAT IT DOES
   1. Prepare a folder of datasets: pick the folder that holds one folder per
      dataset, and an empty output folder. SODA works out what each dataset is,
      prepares and exports it into <output folder>/export, writes a log table
-     into <output folder>/logs, and checks the export for sample IDs.
+     into <output folder>/logs.
   2. Open viewer: the viewer opens in a new browser tab on the export folder.
      The first time, it needs an internet connection (it loads its map library
      from the web, unless this copy of SODA includes it); after that the browser
      keeps the library. Your data stays on this Mac.
-  3. Check a folder for sample IDs: run it on anything before you share it.
   Your data folder is only read, never changed. Nothing is uploaded.
 
   Data on the lab share: connect to it in Finder first (Go -> Connect to
   Server), then pick the folder under Locations. A typed path must look like
   /Volumes/... (not smb://...).
 
-SAMPLE IDS
-  Every Prepare ends with the sample ID check. If it says NOT clean, do not
-  upload or share the export folder: rename the dataset folders or labels
-  (docs/DEIDENTIFICATION.md in the SODA repository) and prepare again.
+SAMPLE NAMES
+  Look at every dataset with Open viewer before you upload or share the
+  export folder (docs/DEIDENTIFICATION.md in the SODA repository).
   A de-identification key, if your lab keeps one, goes at
      ~/private/soda/sample_id_key.csv
 

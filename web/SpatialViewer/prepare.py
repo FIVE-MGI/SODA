@@ -7,7 +7,7 @@ r"""Build the viewer cache for one dataset.
     python prepare.py batch  --src <folder of dataset folders> --out <cache folder> --dest <static folder>
            [--options options.json] [--jobs 1] [--rebuild] [--only id1,id2] [--dry-run]
            (auto + export for every dataset folder, each in its own process; skips what is not certain or
-            already exported, then catalog.py and the sample ID check; writes a log table. batch.py)
+            already exported, then catalog.py; writes a log table. batch.py)
     python prepare.py vendor [--check] [--from <folder>] [--dest <folder>]
            (deck.gl and umap-js into vendor/ next to index.html, checked against their pinned SHA-384, so
             the page needs no CDN; vendor.py)
@@ -59,8 +59,8 @@ Gene files: by default each expression layer's (and the molecules', and an RNA-s
 arrays are written as a few packs of about 64 MB that the viewer reads with HTTP Range requests
 (genepack.py): a Visium HD layer is a handful of files instead of ~16,000.
 Barcodes / cell ids: export writes each layer's barcodes / cell ids by default (expr/<key>/ids.txt.gz, for the
-viewer's "Save barcodes"), as Loupe Browser and Xenium Explorer keep them. Each list must hold no sample ID (and
-fit its platform's id format where layerids.py knows one), else that layer's list is left out with a message and the export goes on. --no-ids
+viewer's "Save barcodes"), as Loupe Browser and Xenium Explorer keep them. Each list must fit its platform's id
+format where layerids.py knows one, else that layer's list is left out with a message and the export goes on. --no-ids
 writes none; --ids asks for them explicitly, so a failed check stops the export instead. You decide what you
 publish. `ids` adds the lists to an existing export (layerids.py).
 """
@@ -372,12 +372,12 @@ def main(argv=None):
     idg = e.add_mutually_exclusive_group()
     idg.add_argument("--no-ids", action="store_true",
                      help="write no barcode / cell id list. By default each layer's ids go to expr/<key>/ids.txt.gz so the "
-                          "viewer can save the bins or cells inside drawn shapes with them; a layer whose ids look like "
-                          "sample IDs, or do not fit a known platform's id format, is left out with a message (layerids.py). "
+                          "viewer can save the bins or cells inside drawn shapes with them; a layer whose ids do not fit "
+                          "a known platform's id format is left out with a message (layerids.py). "
                           "You decide what you publish")
     idg.add_argument("--ids", action="store_true",
-                     help="ask for the barcode / cell id lists explicitly (they are written anyway): then no id may look like a "
-                          "sample ID (and each must fully match a known platform's id format), else nothing is "
+                     help="ask for the barcode / cell id lists explicitly (they are written anyway): then each id must "
+                          "fully match a known platform's id format, else nothing is "
                           "written and the export stops (layerids.py)")
     userclusters.add_args(e)
     uc = sub.add_parser("userclusters", help="add your own UMAP / clusters (Seurat, scanpy) to a layer of an existing export")

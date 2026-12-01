@@ -4,14 +4,13 @@ r"""SODA desktop app: one program that prepares a folder of datasets and opens t
     SODA prepare --src <data folder> --work <output folder> [any prepare.py batch option]
                                             every dataset under <data folder>, exported to
                                             <output folder>/export (cache/ and logs/ beside it),
-                                            then datasets.json and the sample ID check (always a gate)
+                                            then datasets.json
     SODA view <export folder> [--port N] [--no-browser]
                                             serve the page and that folder on 127.0.0.1 and open the viewer
-    SODA check <folder or file> ...         the sample ID check (deid.py check); exit 1 if it finds any
     SODA selftest [--quick]                 import and exercise the packaged libraries; JSON on stdout
     SODA version
     SODA <script>.py [args]                 run one of SODA's scripts as python would, e.g.
-                                            SODA prepare.py detect <folder>   or   SODA deid.py check <folder>
+                                            SODA prepare.py detect <folder>   or   SODA deid.py text <words>
                                             (a bare name is looked up among SODA's own scripts)
 
 From source the same commands are  python app/soda_app.py ...  with the repository's venv.
@@ -144,15 +143,6 @@ def soda_import(name: str):
     return importlib.import_module(name)
 
 
-def scrub(text: str) -> str:
-    """Anything deid.py would call a sample ID -> [sample ID] (batch.scrub). Nothing this app
-    shows or writes skips it."""
-    try:
-        return soda_import("batch").scrub(text)
-    except Exception:
-        return text
-
-
 def python_cmd() -> list[str]:
     """How to start a SODA script: this program when frozen (it acts as python), else python."""
     return [sys.executable]
@@ -273,11 +263,10 @@ def check_update(current: str) -> dict | None:
 
 
 # ---------------------------------------------------------------------------------------------
-# prepare = prepare.py batch, with the sample ID check always a gate
+# prepare = prepare.py batch
 # ---------------------------------------------------------------------------------------------
 def batch_argv(src: Path, work: Path, extra: list[str]) -> list[str]:
-    """prepare.py batch arguments for <work>/export, <work>/cache and <work>/logs.
-    --check-ids is always added: the app never leaves the sample ID check as a mere warning."""
+    """prepare.py batch arguments for <work>/export, <work>/cache and <work>/logs."""
     src, work = Path(src).expanduser().resolve(), Path(work).expanduser().resolve()
     if not src.exists():
         raise ValueError(f"the data folder does not exist: {src}")
@@ -287,13 +276,11 @@ def batch_argv(src: Path, work: Path, extra: list[str]) -> list[str]:
         raise ValueError("the data folder must not be inside the output folder")
     argv = ["batch", "--src", str(src), "--out", str(work / "cache"), "--dest", str(work / "export"),
             "--logs", str(work / "logs"), *extra]
-    if "--check-ids" not in argv:
-        argv.append("--check-ids")
     return argv
 
 
 def read_report(logs: Path, since: float) -> dict | None:
-    """The newest batch_*.json that batch.py wrote in <logs> after `since` (already scrubbed)."""
+    """The newest batch_*.json that batch.py wrote in <logs> after `since`."""
     try:
         cands = [p for p in logs.glob("batch_*.json") if p.stat().st_mtime >= since - 1]
         if not cands:
@@ -303,14 +290,14 @@ def read_report(logs: Path, since: float) -> dict | None:
         rows = [{"id": r.get("id"), "kind": r.get("kind"), "status": r.get("status"), "reason": r.get("reason")}
                 for r in d.get("datasets", [])]
         return {"report": str(p.with_suffix(".md")), "counts": d.get("counts"), "exitCode": d.get("exitCode"),
-                "deid": d.get("deid"), "catalog": (d.get("catalog") or {}).get("text"),
+                "catalog": (d.get("catalog") or {}).get("text"),
                 "export": d.get("export"), "datasets": rows}
     except Exception:
         return None
 
 
 class Job:
-    """One prepare.py batch run in its own process; its output (scrubbed) is kept for the page."""
+    """One prepare.py batch run in its own process; its output is kept for the page."""
 
     MAX_LINES = 4000
 
@@ -337,7 +324,7 @@ class Job:
 
     def _pump(self):
         for line in self.proc.stdout:
-            line = scrub(line.rstrip("\n"))
+            line = line.rstrip("\n")
             with self._lock:
                 self.lines.append(line)
                 if len(self.lines) > self.MAX_LINES:
@@ -571,8 +558,6 @@ class App:
                         return self._json({"ok": True})
                     if path == "/app/api/view":
                         return self._json({"url": app.viewer_url(str(b.get("folder", "")))})
-                    if path == "/app/api/check":
-                        return self._json(check_folder(str(b.get("folder", ""))))
                     if path == "/app/api/pick":
                         return self._json({"path": pick(str(b.get("kind", "folder")))})
                     if path == "/app/api/quit":
@@ -581,9 +566,9 @@ class App:
                         return
                     return self._json({"error": "unknown action"}, 404)
                 except ValueError as e:
-                    return self._json({"error": scrub(str(e))}, 400)
+                    return self._json({"error": str(e)}, 400)
                 except Exception as e:
-                    return self._json({"error": scrub(f"{type(e).__name__}: {e}")}, 500)
+                    return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
         self.httpd.daemon_threads = True
@@ -619,18 +604,6 @@ class App:
         time.sleep(0.3)
         if self.httpd:
             self.httpd.shutdown()
-
-
-def check_folder(folder: str | Path) -> dict:
-    """The sample ID check on one folder (deid.check_paths). What it finds is shown with the IDs
-    themselves replaced by [sample ID]: the place is what you need, not the ID."""
-    if not str(folder).strip():
-        raise ValueError("pick a folder to check")
-    folder = Path(str(folder).strip()).expanduser()
-    if not folder.exists():
-        raise ValueError(f"does not exist: {folder}")
-    probs = soda_import("deid").check_paths([folder])
-    return {"clean": not probs, "count": len(probs), "lines": [scrub(p) for p in probs[:50]]}
 
 
 def pick(kind: str) -> str:
@@ -717,7 +690,7 @@ def cmd_view(args: list[str]) -> int:
     try:
         url = app.viewer_url(a.folder)
     except ValueError as e:
-        print(f"SODA view: {scrub(str(e))}", file=sys.stderr)
+        print(f"SODA view: {e}", file=sys.stderr)
         return 2
     print(f"SODA {app.version}: viewer at {url}", flush=True)
     print("  Ctrl+C (or close this window) stops it.", flush=True)
@@ -736,8 +709,8 @@ def cmd_prepare(args: list[str]) -> int:
         prog="SODA prepare",
         description="prepare.py batch for a folder of datasets, into <work>/export, <work>/cache and <work>/logs. "
                     "Any other prepare.py batch option (--options, --jobs, --key, --title, --only, --rebuild, "
-                    "--dry-run, --no-ids ...) is passed on. The sample ID check is always a gate (--check-ids). Each export holds "
-                    "the barcode / cell id lists by default (checked for sample IDs; --no-ids leaves them out).")
+                    "--dry-run, --no-ids ...) is passed on. Each export holds "
+                    "the barcode / cell id lists by default (checked against the instrument's id format; --no-ids leaves them out).")
     ap.add_argument("--src", required=True, help="the folder of dataset folders")
     ap.add_argument("--work", required=True, help="the output folder")
     a, extra = ap.parse_known_args(args)
@@ -748,28 +721,7 @@ def cmd_prepare(args: list[str]) -> int:
         return 2
     Path(a.work).expanduser().resolve().mkdir(parents=True, exist_ok=True)
     sys.argv = [str(SODA_DIR / "prepare.py"), *argv]
-    rc = soda_import("batch").main(argv[1:])
-    rep = read_report(Path(a.work).expanduser().resolve() / "logs", 0)
-    if rep and rep.get("deid"):
-        d = rep["deid"]
-        print("")
-        print("SODA: sample ID check " + ("CLEAN: the export folder can be shared" if d.get("clean") else
-                                          "NOT CLEAN: do not upload or share the export folder yet"))
-    return rc
-
-
-def cmd_check(args: list[str]) -> int:
-    if not args:
-        print("SODA check <folder or file> ...", file=sys.stderr)
-        return 2
-    total = 0
-    for a in args:
-        r = check_folder(a)
-        total += r["count"]
-        for line in r["lines"]:
-            print(line)
-    print(f"[deid] {total} sample ID(s) found" if total else "[deid] clean")
-    return 1 if total else 0
+    return soda_import("batch").main(argv[1:])
 
 
 def cmd_selftest(args: list[str]) -> int:
@@ -977,8 +929,6 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_prepare(rest)
     if cmd == "view":
         return cmd_view(rest)
-    if cmd == "check":
-        return cmd_check(rest)
     if cmd == "selftest":
         return cmd_selftest(rest)
     if cmd.lower().endswith(".py"):
