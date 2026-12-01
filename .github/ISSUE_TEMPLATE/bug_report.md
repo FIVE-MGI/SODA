@@ -27,19 +27,20 @@ read an issue once the repository is public.
 
 - Browser and version (for example Chrome 141, Safari 18, Firefox 142):
 - Operating system (for example Windows 11, macOS 15, Ubuntu 24.04; iPhone or Android and its version):
-- SODA version or commit (`git log -1 --format=%h`), or the desktop app's version:
-- Python version, if it went wrong while preparing (`python --version`):
+- SODA version or commit (`git log -1 --format=%h`), or the address of the SODA page you used:
+- Preparing in the browser: which step of the Prepare tab. Preparing with Python: the Python version (`python --version`):
 
 **Data**
 
 - Data type (for example Visium HD, Xenium, CosMx, MERSCOPE, Stereo-seq, GeoMx DSP, OME-TIFF / QPTIFF, Akoya folder, H&E, `.h5ad`, OME-Zarr, SpatialData):
 - Does it also happen with one of the public example datasets (REPRODUCE.md section 9)? yes / no / not tried
-- Where the data was opened from: your own computer / a `?data=` link to storage (which: Azure, AWS, Google Cloud, a web server) / a password site / the desktop app
+- Where the data was opened from: your own computer / a `?data=` link to storage (which: Azure, AWS, Google Cloud, a web server) / a password site / a folder on this computer (Open a folder on this computer)
 
 **Log or report**
 
 <!--
-Preparing: the last 30 lines of the command's output, or the notebook cell's output.
+Preparing in the browser: the Prepare tab's message and what is under "Details for the developers".
+Preparing with Python: the last 30 lines of the command's output, or the notebook cell's output.
 Viewing: add &diag=1 to the address, press Copy in the panel and paste it here (it never
 holds the password or an access token).
 -->

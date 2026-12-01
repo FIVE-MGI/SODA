@@ -28,6 +28,8 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
 
 ### Changed
 
+- The docs now start from the Prepare tab: README, GETTING_STARTED and SHARE_YOUR_DATA prepare in
+  the browser, and Python (the notebook, the command line) moved to the advanced path.
 - Every sidebar section starts closed. What you open or close is remembered in your browser, as
   before. A tab with only one section still opens it.
 

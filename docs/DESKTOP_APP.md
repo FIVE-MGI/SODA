@@ -1,5 +1,10 @@
 # The SODA desktop app (Windows and Mac)
 
+> **Most people no longer need this app.** The **Prepare** tab of any SODA page does the same
+> job in the browser, with nothing to download or install
+> ([GETTING_STARTED.md](GETTING_STARTED.md)). This page stays as the record of how the app is
+> built.
+
 The goal: someone with no Python, no terminal and no notebook downloads one file, double-clicks
 it, picks a folder of datasets, and gets an export they can look at in the viewer and, once the
 sample ID check is clean, upload. It is built and released the way FIVE Atlas is, so the lab has
