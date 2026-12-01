@@ -38,6 +38,10 @@ nothing uploaded. It writes the same files as `prepare.py <kind>` followed by
    works; closing or reloading the browser tab stops it.
 5. Upload the folder you saved to, then open it in SODA:
    [SHARE_YOUR_DATA.md, steps 2 to 4 and 7](SHARE_YOUR_DATA.md#step-3-upload-the-export-folder).
+   To look at it first, only on this computer: **Open a folder on this computer** (at the bottom
+   of the dataset list, or on the start screen) and pick the folder named after your dataset, or
+   the `.zip`. Nothing is uploaded:
+   [REFERENCE.md](REFERENCE.md#look-at-an-export-on-your-own-computer).
 
 **Browsers.** Google Chrome or Microsoft Edge on a computer: the result goes straight into a
 folder you pick, and a run that stopped carries on when started again with the same folder.
