@@ -24,8 +24,8 @@ from: [REPRODUCE.md, section 9](REPRODUCE.md#9-the-public-datasets).
 
 1. **Make your site.** On this page click **Use this template** to make your own copy of SODA,
    and turn on GitHub Pages. Your site is `https://<your GitHub name>.github.io/<your copy>/SODA/`.
-2. **Prepare.** Open your site in Chrome or Edge on a computer. With no data yet, it opens on
-   the **Prepare** tab. Choose the folder your instrument wrote (what each instrument needs:
+2. **Prepare.** Open your site in Chrome or Edge on a computer. With no data yet, it offers
+   **Prepare your own data in this browser** (the **Prepare** tab). Choose the folder your instrument wrote (what each instrument needs:
    [PREPARING_DATA.md](docs/PREPARING_DATA.md#prepare-in-the-browser-the-prepare-tab)), tick
    **Also add it to the list of datasets**, click **Start** and pick an empty folder to save to.
    Your files are read in the browser; nothing is uploaded.
