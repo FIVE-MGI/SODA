@@ -43,7 +43,7 @@ if (EMBED) {
   $('title').textContent = 'Prepare your data';
   $('lead').textContent = 'Turn your files into a dataset SODA can open, in this browser tab: your files are not uploaded anywhere.';
   $('keep-open').textContent = 'Keep this browser tab open. You can switch to View, Analyze or Share meanwhile: the work carries on here.';
-  $('foot-text').textContent = 'Nothing is sent anywhere.';
+  $('foot-text').hidden = true;                 // the lead above already says nothing is uploaded
 }
 if (!HAS_DIR_PICKER) {
   $('browser-note').textContent = 'This browser saves the result as one .zip file, which you unzip afterwards. Google Chrome or Microsoft Edge can save it straight into a folder.';

@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use SODA, please cite it as below. A paper is in preparation; this entry will point to it once it is published."
 type: software
 title: "SODA: Spatial Omics Data Annex"
-version: 0.11.0
+version: 0.11.1
 date-released: 2026-12-02
 license: AGPL-3.0-or-later
 authors:

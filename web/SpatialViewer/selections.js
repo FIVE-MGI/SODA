@@ -236,8 +236,8 @@
   }
   function syncButtons() {
     const l = L(), any = !!(l && l.shapes.length && l.pos);
-    $("shGeo").disabled = !any;
-    $("shIds").disabled = !any;
+    // shown once there are shapes to save (the line above them says how to make some)
+    for (const id of ["shGeo", "shIds"]) { $(id).disabled = !any; $(id).hidden = !any; }
   }
 
   // ---- GeoJSON out ------------------------------------------------------------------------------------------------

@@ -1,15 +1,21 @@
 # Share your data: your own SODA website
 
 At the end of this guide you have **your own SODA website**, at an address such as
-`https://smithlab.github.io/smithlab-soda/SODA/`, that shows your data to anyone with the link.
-Nobody installs anything, you included: everything happens in your web browser.
+`https://smithlab.github.io/smithlab-soda/SODA/` (that is `https://<your GitHub name>.github.io/<repository
+name>/SODA/`), that shows your data to anyone with the link.
+Nobody needs to install anything to see your data. You install one free upload program (Step 4).
 
 Follow the steps in order. Each line is one thing to do. **Check:** lines say what you should
 see; if you see something else, look at [If something goes wrong](#if-something-goes-wrong).
 
-1. [Make your site](#step-1-make-your-own-copy-of-soda-and-turn-on-its-website) on GitHub.
+**To look at your data yourself** (on your computer; nothing is uploaded):
+
+1. [Make your site](#step-1-make-your-own-copy-of-soda-and-turn-on-its-website) on GitHub (no data goes there).
 2. [Prepare your data](#step-2-prepare-your-data-in-your-browser) in your browser.
 3. [Look at it](#step-3-look-at-it-on-your-computer) on your computer.
+
+**To share it with others** (hosting), also:
+
 4. [Upload it](#step-4-upload-the-folder-to-your-cloud-storage) to your cloud storage.
 5. [Let your site read it](#step-5-let-anyone-read-it-and-let-your-site-read-it-once).
 6. [Connect it](#step-6-connect-your-data) to your site.
@@ -46,12 +52,14 @@ these for names, initials, birth dates, record numbers and study codes:
   ([ADVANCED.md](ADVANCED.md#barcode-and-cell-id-lists)).
 
 **Must stay private?** Use a password-protected site instead (needs your IT):
-[deploy/azure/README.md](../deploy/azure/README.md). **Only for you?** Do Steps 2 and 3 only:
+[deploy/azure/README.md](../deploy/azure/README.md). **Only for you?** Do Steps 1 to 3 only:
 nothing is uploaded.
 
 ---
 
 ## Step 1. Make your own copy of SODA and turn on its website
+
+*For: looking at your data and sharing it.*
 
 1. Make a free account at https://github.com/signup. Your GitHub name becomes part of your
    site's address.
@@ -62,31 +70,35 @@ nothing is uploaded.
    ![The green Use this template button, then Create a new repository](images/github_use_template.png)
 
 4. Repository name: type a name with `soda` in it, e.g. `smithlab-soda`.
-5. Choose **Public** (free GitHub websites need it).
-6. Click **Create repository**.
+5. Leave **Owner** as your GitHub name.
+6. Choose **Public** (free GitHub websites need it).
+7. Click **Create repository**.
 
    Check: you see your copy, with the same files as SODA.
 
-7. Click **Settings** (top).
-8. Click **Pages** (left).
-9. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+8. Click **Settings** (top).
+9. Click **Pages** (left).
+10. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 
    ![Settings, then Pages, then Source: GitHub Actions](images/github_pages_source.png)
 
-10. Click **Actions** (top).
-11. Click **pages** (left).
-12. Click **Run workflow** (right).
-13. Click the green **Run workflow** button in the box that opens.
+11. Click **Actions** (top).
+12. Click **pages** (left).
+13. Click **Run workflow** (right).
+14. Click the green **Run workflow** button in the box that opens.
 
     ![The Actions tab and the Run workflow button of the pages workflow](images/github_run_workflow.png)
 
-    Check: after a minute or two the run has a green tick, and its summary says "SODA is
+    Check: after a minute or two the run at the top of the list has a green tick. Click the
+    run; its **Summary** page says "SODA is
     published" with your site's address:
     `https://<your GitHub name>.github.io/<repository name>/SODA/`
 
-An earlier green run that says "Turn on GitHub Pages" is normal: it ran before line 9.
+A run that says **Turn on GitHub Pages**? Do lines 8 to 10, then lines 11 to 14 again.
 
 ## Step 2. Prepare your data in your browser
+
+*For: looking at your data and sharing it.*
 
 1. Make a new, empty folder named `export` in your **Documents** folder.
 2. Open your site (the address from Step 1). It says **No data connected yet**.
@@ -129,6 +141,8 @@ An earlier green run that says "Turn on GitHub Pages" is normal: it ran before l
 
 ## Step 3. Look at it on your computer
 
+*For: looking at your data. Only you see it; nothing is uploaded.*
+
 1. Reload your site. It says **No data connected yet**.
 2. Click **Open a folder on this computer**.
 
@@ -140,8 +154,8 @@ An earlier green run that says "Turn on GitHub Pages" is normal: it ran before l
 
    ![The dataset open, with Genes per cell in the View tab](images/soda_open_genes.png)
 
-5. Type a gene name in **Search gene** and press Enter.
-6. Click **Side by side**, then **UMAP** (a map where similar cells sit close together), then
+5. (Optional) Type a gene name in **Search gene** and press Enter.
+6. (Optional) Click **Side by side**, then **UMAP** (a map where similar cells sit close together), then
    **Tissue**.
 
    ![The Search gene box, and the Tissue, Side by side and UMAP buttons](images/soda_search_gene.png)
@@ -152,6 +166,8 @@ An earlier green run that says "Turn on GitHub Pages" is normal: it ran before l
 
 ## Step 4. Upload the folder to your cloud storage
 
+*For: sharing only. Skip Steps 4 to 7 if you only want to look at your data yourself.*
+
 Using AWS or Google Cloud? Do Steps 4 and 5 with
 [Using AWS or Google Cloud instead](#using-aws-or-google-cloud-instead).
 
@@ -161,7 +177,8 @@ Using AWS or Google Cloud? Do Steps 4 and 5 with
 2. Type **Storage accounts** in the search bar at the top and open it.
 3. Click **+ Create**.
 4. Resource group (a folder for your Azure things): click **Create new**, type `soda`.
-5. Storage account name: small letters and digits, e.g. `smithlabsoda`.
+5. Storage account name: small letters and digits only, and nobody else may have it, e.g.
+   `smithlabsoda`. If Azure says it is taken, add digits.
 6. Region: one near you. Performance: **Standard**. Redundancy: **LRS** (the cheapest).
 7. Click the **Advanced** tab and tick **Allow enabling anonymous access on individual
    containers**.
@@ -192,6 +209,8 @@ https://<storage account name>.blob.core.windows.net/soda/export/
 
 ## Step 5. Let anyone read it, and let your site read it (once)
 
+*For: sharing only.*
+
 **Let anyone read the files:**
 
 1. In the Azure portal, open your storage account.
@@ -199,7 +218,7 @@ https://<storage account name>.blob.core.windows.net/soda/export/
 3. Tick `soda`, then click **Change access level**.
 4. Choose **Blob (anonymous read access for blobs only)** and click **OK**.
 
-**Let your site read them (CORS, a storage setting that names the websites allowed in):**
+**Let your site read them (this setting is called CORS; copy it exactly):**
 
 5. Click **Settings → Resource sharing (CORS)** (left).
 6. Click the **Blob service** tab.
@@ -226,8 +245,10 @@ your IT to allow public read for this one storage account.
 
 ## Step 6. Connect your data
 
-1. In your copy on GitHub, click the folder **web**, then **SpatialViewer**, then the file
-   **config.js**.
+*For: sharing only.*
+
+1. Open `https://github.com/<your GitHub name>/<repository name>`, click the folder **web**,
+   then **SpatialViewer**, then the file **config.js**.
 2. Click the **pencil** icon (top right, "Edit this file").
 
    ![config.js on GitHub: the pencil icon, and the line data: ""](images/github_config_edit.png)
@@ -243,17 +264,22 @@ your IT to allow public read for this one storage account.
 
 ## Step 7. Open your site, check it, and share the link
 
+*For: sharing only.*
+
 1. Wait about two minutes (the **Actions** tab shows a green run).
 2. Reload your site.
 
    Check: your datasets are in the **Dataset** menu and genes load.
 
-3. Open your site once in a private browser window too.
+3. Open your site once in a private browser window too (Chrome or Edge: Ctrl+Shift+N; Mac:
+   ⌘ Shift N).
 4. Share the address: in your paper, on your lab page, by email.
 
 Every later change you commit updates the site by itself.
 
 ## Step 8 (optional). Your own address
+
+*For: sharing only.*
 
 For an address like `https://soda.yourlab.org/SODA/`:
 
@@ -312,7 +338,9 @@ Then go on with Step 5, line 8 (the check), and Step 6.
   the file.
 - **Dataset names, groups and order:** edit `datasets.json` (below).
 
-### What you can change in datasets.json
+<a id="what-you-can-change-in-datasetsjson"></a>
+
+### What you can change in datasets.json (optional)
 
 1. Open `datasets.json` (in your `export` folder) in a text editor such as Notepad.
 2. Change it and save.

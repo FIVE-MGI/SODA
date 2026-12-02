@@ -2537,7 +2537,7 @@
       $("lassoMsg").style.color = "";
     }
     $("lassoRun").disabled = L.running || !L.shapes.some((s) => s.bins > 0);
-    $("lassoSaveCsv").disabled = !R;
+    $("lassoSaveCsv").disabled = !R; $("lassoSaveCsv").hidden = !R;      // shown once there is a run to save
     if (window.SodaVolcano) window.SodaVolcano.refresh();
     if (window.SodaPlots) window.SodaPlots.refresh();
     if (window.SodaShapes) window.SodaShapes.refresh();
@@ -3607,7 +3607,9 @@
       if (S.umap !== U) return;
     }
     const from = U.view;
-    if (from === "umap") U.umapVs = S.viewState; else U.tissueVs = S.viewState;
+    // leaving side by side: the tissue pane was half the window, so one step back in (entering took one step out)
+    if (from === "umap") U.umapVs = S.viewState;
+    else U.tissueVs = from === "sbs" && S.viewState ? { ...S.viewState, zoom: S.viewState.zoom + 1 } : S.viewState;
     drawSetTool(null);
     U.view = v;
     umapApplyViews();

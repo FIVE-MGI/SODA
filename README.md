@@ -12,9 +12,9 @@ with SODA, open in Chrome with nothing to install: **https://sidolans01.mgifive.
 
 ## Your own data
 
-**The steps are in [docs/SHARE_YOUR_DATA.md](docs/SHARE_YOUR_DATA.md)** (7 steps, nothing to
-install): make your own free SODA site, prepare your data in your browser, upload it to your
-cloud storage, and share the link.
+**Start here: [docs/SHARE_YOUR_DATA.md](docs/SHARE_YOUR_DATA.md)** (nothing to
+install). Steps 1 to 3 let you look at your data on your computer; Steps 4 to 7 share it: upload
+it to your cloud storage and share the link.
 
 ## More
 
@@ -45,7 +45,7 @@ cloud storage, and share the link.
 ## Citing
 
 Manuscript in preparation. Until it is published, please cite this repository: GitHub's
-**Cite this repository** button reads [CITATION.cff](CITATION.cff) (version 0.11.0; no DOI yet).
+**Cite this repository** button reads [CITATION.cff](CITATION.cff) (version 0.11.1; no DOI yet).
 
 ## Licence
 

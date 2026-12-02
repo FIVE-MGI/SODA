@@ -2,6 +2,16 @@
 
 What is in each version of SODA, in plain words. The details are in the [docs](README.md#more).
 
+## 0.11.1 (2 December 2026): tidier pages
+
+- Prepare tab: the left panel no longer repeats the page; it keeps the browser note, the progress
+  and the link to what each format needs.
+- Share → Save and load: Save CSV, Save GeoJSON and Save barcodes appear once there is something
+  to save, instead of sitting greyed out.
+- Going back from Side by side to Tissue keeps the zoom you had.
+- The beginner guide says where to click in a few more places, and which steps are for looking at
+  your data yourself (1 to 3) and which are for sharing it (4 to 7).
+
 ## 0.11.0 (2 December 2026): prepare your data in the browser, simpler pages
 
 ### Added
