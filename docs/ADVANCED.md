@@ -239,9 +239,9 @@ Serve the export folder with `static_serve.py`, not `python -m http.server`. On 
 
 Any SODA site without a password opens another folder named in its address:
 `<SODA site>/?data=<storage folder address>`, for example
-`https://sidolans01.mgifive.org/SODA-examples/?data=https://smithlabsoda.blob.core.windows.net/soda/export/`.
+`https://gliaportal.mgifive.org/SODA-examples/?data=https://smithlabsoda.blob.core.windows.net/soda/export/`.
 
-- The storage's CORS rule must allow that site's address (here `https://sidolans01.mgifive.org`).
+- The storage's CORS rule must allow that site's address (here `https://gliaportal.mgifive.org`).
 - The page title and settings are that site's, apart from what your `datasets.json` sets.
 - A password site opens such links only with `allowDataLinks: true` in its `config.js`.
 

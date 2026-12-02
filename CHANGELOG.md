@@ -9,6 +9,7 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
 - Share → Save and load: Save CSV, Save GeoJSON and Save barcodes appear once there is something
   to save, instead of sitting greyed out.
 - Going back from Side by side to Tissue keeps the zoom you had.
+- The example datasets are now at https://gliaportal.mgifive.org/SODA-examples/ (the old address stopped working).
 - The beginner guide says where to click in a few more places, and which steps are for looking at
   your data yourself (1 to 3) and which are for sharing it (4 to 7).
 

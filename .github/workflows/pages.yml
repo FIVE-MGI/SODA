@@ -13,7 +13,7 @@ name: pages
 #
 # FIVE-MGI/SODA itself is the exception: its site is only a forward to the repository's GitHub page,
 # https://github.com/FIVE-MGI/SODA, with no viewer and no data. The example datasets are at
-# https://sidolans01.mgifive.org/SODA-examples/.
+# https://gliaportal.mgifive.org/SODA-examples/.
 #
 # Only the page is published. The .py tools stay in the repository, and data never goes here:
 # it lives in your own storage, and config.js (data: "...") or a ?data= link points at it.
@@ -112,7 +112,7 @@ jobs:
           </head>
           <body style="font:15px system-ui,sans-serif;padding:24px">
             <p>SODA lives at <a href="https://github.com/FIVE-MGI/SODA">github.com/FIVE-MGI/SODA</a>.
-              Example datasets: <a href="https://sidolans01.mgifive.org/SODA-examples/">sidolans01.mgifive.org/SODA-examples</a>.</p>
+              Example datasets: <a href="https://gliaportal.mgifive.org/SODA-examples/">gliaportal.mgifive.org/SODA-examples</a>.</p>
           </body>
           </html>
           HTML
