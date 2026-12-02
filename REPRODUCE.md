@@ -20,8 +20,6 @@ cd soda
 git checkout v0.10.1
 ```
 
-<!-- RELEASE: create the tag v0.10.1 on the release commit before the paper posts. -->
-
 ## 2. The environment
 
 **Python 3.12 or 3.13, 64-bit.** The install script makes `soda-env` in the repository and
@@ -408,8 +406,6 @@ start "" /affinity FF0000 /wait /b node tools/perf/bench_open.js --mode region -
 python tools/perf/summarize.py perf.csv open.csv region.csv
 ```
 
-The paper's runs read the data from, and wrote the cache and exports to, a network share; a
-local disk may be faster.
 
 ## 11. The figures
 
@@ -434,8 +430,6 @@ python -m http.server 8766 --directory web/SpatialViewer
 ```
 
 and open `http://localhost:8766/index.html?static=http://localhost:8765&ds=visiumhd_pub`.
-
-<!-- RELEASE: give the view link of the Figure 3 panels (Copy link to this view in the page). -->
 
 ## If your result differs
 

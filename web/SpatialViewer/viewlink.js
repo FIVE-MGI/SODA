@@ -147,6 +147,7 @@
     put(o, "cam", cam(v.cam)); put(o, "ucam", cam(v.ucam)); put(o, "scam", cam(v.scam));
     if (Array.isArray(v.win) && v.win.length >= 2) { const w = num(v.win[0], 1, 20000), h = num(v.win[1], 1, 20000); if (w && h) o.win = [w, h]; }
     if (isObj(v.img)) { const g = {}; put(g, "on", bool(v.img.on)); put(g, "op", num(v.img.op, 0, 1)); o.img = g; }
+    if (bool(v.cells) === false) o.cells = false;                   // "Show cells" off (absent: on)
     put(o, "ch", list(v.ch, 300, (c) => {
       if (!isObj(c)) return null;
       const n = str(c.n, 120); if (!n) return null;
@@ -378,6 +379,7 @@
     if (mode === "umap" && camOf(S.viewState)) v.ucam = camOf(S.viewState);
     if (mode === "sbs" && camOf(U.sideVs)) v.scam = camOf(U.sideVs);
     v.img = { on: !!S.imgOn, op: r3(S.imgOpacity) };
+    if (!S.cellsOn) v.cells = false;
     // stains: those on, and those whose colour or window was changed (an H&E image has no list)
     if (!$("chanList").hidden) {
       v.ch = [];
@@ -441,6 +443,7 @@
       const op = view.img.on === false ? 0 : view.img.op !== undefined ? view.img.op : view.img.on === true && !S.imgOn ? 1 : undefined;
       if (op !== undefined) { await fire("imgOpacity", op); S.imgOpacity = op; S.imgOn = op > 0; }      // the slider's steps are coarser than the value
     }
+    await fire("cellsOn", view.cells !== false, "checked");
     if (view.ch && !$("chanList").hidden) {
       const want = new Map();
       for (const c of view.ch) { const ch = lookup(S.channels, c.n, "name"); if (ch) want.set(ch, c); else missing.push(c.n); }

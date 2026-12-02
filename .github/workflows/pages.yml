@@ -11,11 +11,9 @@ name: pages
 # It needs GitHub Pages turned on once: Settings -> Pages -> Source: "GitHub Actions". Until then
 # this workflow ends without an error and says so in its summary; turn Pages on, then re-run it.
 #
-# FIVE-MGI/SODA itself is the exception: its site (soda.mgifive.org, the custom domain set in its
-# Settings -> Pages) is only a forward to the repository's GitHub page, https://github.com/FIVE-MGI/SODA,
-# with no viewer and no data. The example datasets are on the FIVE lab's own SODA site,
-# https://sidolans01.mgifive.org/SODA-examples/. (No CNAME file: a site published by an Actions
-# workflow takes its custom domain from the settings only.)
+# FIVE-MGI/SODA itself is the exception: its site is only a forward to the repository's GitHub page,
+# https://github.com/FIVE-MGI/SODA, with no viewer and no data. The example datasets are at
+# https://sidolans01.mgifive.org/SODA-examples/.
 #
 # Only the page is published. The .py tools stay in the repository, and data never goes here:
 # it lives in your own storage, and config.js (data: "...") or a ?data= link points at it.
@@ -38,9 +36,6 @@ jobs:
   # Is GitHub Pages turned on, with "GitHub Actions" as its source? Asks GitHub with this run's own
   # token (no secret to set up). Not turned on: a notice and a green run, never a red failure.
   check:
-    # On in FIVE-MGI/SODA (the forward, see the top) and in every copy; off only in the private working
-    # repository, FIVE-MGI/spatial-viewer-v2.
-    if: github.repository != 'FIVE-MGI/spatial-viewer-v2'
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.pages.outputs.ready }}

@@ -46,7 +46,6 @@ cloud storage, and share the link.
 
 Manuscript in preparation. Until it is published, please cite this repository: GitHub's
 **Cite this repository** button reads [CITATION.cff](CITATION.cff) (version 0.10.1; no DOI yet).
-<!-- CITATION PLACEHOLDER: replace with the paper reference and DOI once available. -->
 
 ## Licence
 

@@ -34,10 +34,6 @@ performance cores should be faster. Measured in November 2026.
 | Classic Visium section (10x V1_Adult_Mouse_Brain: 2,702 spots of 55 µm, 32,285 genes, 11,291 × 11,757 px H&E) | 0.9 min | 1.0 min | 0.7 GB | 0.29 GB, 657 files |
 | SpatialData Xenium store, zarr v3 (sandbox Xenium rep1: 167,780 cells, 35,416 × 25,778 px, 34 M transcripts) | 3.2 min | 6.4 min | 1.1 GB | 0.45 GB, 2,343 files |
 
-<!-- RELEASE: fill the Visium HD and PhenoCycler rows, and refresh the others, from the paper's
-     timing run on 57acd2f (18 Nov 2026). Every row is a public dataset; the commands are in
-     REPRODUCE.md, sections 9 and 10. -->
-
 - Every dataset in this table is public. For the ones in the paper,
   [REPRODUCE.md](../REPRODUCE.md#9-the-public-datasets) says where to download each and gives
   the exact commands.
@@ -71,9 +67,6 @@ Times run from navigation start, as the median of 3 runs. *Cold* is a fresh brow
 - Stereo-seq in detail: first tile 2.9 s and 13 MB, its most widely expressed gene (6.3 MB)
   in 0.97 s.
 
-<!-- RELEASE: these ranges include datasets that are no longer in the paper; refresh them from
-     the opening rows of the paper's timing run (REPRODUCE.md section 10). -->
-
 - Most of the cold time is the page starting up: the dataset is only asked for once the page
   is loaded (1.9-2.9 s cold, 1.3 s warm). Everything specific to the dataset takes 0.2-1.4 s after that.
 - The browser held 0.4-0.7 GB after a first open (all its processes, GPU process included). The
@@ -81,32 +74,10 @@ Times run from navigation start, as the median of 3 runs. *Cold* is a fresh brow
 
 ## Draw a region → Run UMAP
 
-Visium HD 8 µm layer, in the browser's web worker, timed from the run starting to the UMAP drawn.
-The times below are on a tissue section that is not public; the paper's Draw a region times are on the public 10x
-colorectal cancer Visium HD dataset, with the command in
-[REPRODUCE.md](../REPRODUCE.md#10-supplementary-table-2-times-and-memory). These were measured on 17 November 2026 while other test runs shared the same 8 efficiency cores,
-so they are slower than an idle machine; the page before the speed-up (83d2bb0) and now were run
-in turn, twice each (both runs shown):
-
-| Bins in the region | Leiden | Before | Now, every bin | Now, default |
-|---|---|---|---|---|
-| 1,000 | off | 2.5 / 3.3 s | 2.6 / 3.0 s | the same |
-| 1,000 | on | 3.9 / 4.4 s | 3.2 / 2.7 s | the same |
-| 10,000 | off | 16.1 / 19.7 s | 16.7 / 14.9 s | the same |
-| 10,000 | on | 36.2 / 32.7 s | 19.3 / 20.1 s | the same |
-| 50,000 | off | 120 / 118 s | 90 / 104 s | 12.1 / 14.1 s (fast mode) |
-| 50,000 | on | 228 / 196 s | 93 / 142 s | 16.7 / 33.0 s (fast mode) |
-
-Every bin gives the same layout and clusters as before, bit for bit in the same browser. Above
-20,000 bins the default is fast mode (a 10,000-bin sample; see REFERENCE.md). On every bin,
-the layout's epochs are most of the time (63 of the 93 s at 50,000 bins, Leiden on), then the
-nearest neighbours (11 s) and Leiden (15 s, run alongside the layout). Changing only the
-resolution of a 50,000-bin run re-clustered the kept layout in 14-24 s.
-
-On a CPU about 4 times slower (the page capped at a quarter of one core), with Leiden off: 1,000
-bins 8.3 s before and 7.3 s now, 10,000 bins 53 s and 35 s, 50,000 bins 401 s and 184 s (40 s in
-fast mode). With Leiden on: 10,000 bins 112 s and 102 s, 50,000 bins 593 s and 497 s (118 s in
-fast mode).
+The times are in the paper's Supplementary Table 2 (the public 10x colorectal cancer Visium HD
+dataset); the command is in [REPRODUCE.md](../REPRODUCE.md#10-supplementary-table-2-times-and-memory).
+Above 20,000 bins the default is fast mode (a 10,000-bin sample; see REFERENCE.md);
+**Run on every bin** turns it off.
 
 ## What was not measured
 

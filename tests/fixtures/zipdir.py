@@ -1,7 +1,7 @@
 r"""Pack a folder into one fixture .zip, the same bytes on every computer (sorted paths, fixed dates, deflated).
 
 The tests unpack it into a temporary folder first (tests/fixture_zip.js). Used by
-old_exports/make_old_exports.py and localfolder/make_tiny_export.py:
+localfolder/make_tiny_export.py:
 
     python tests/fixtures/zipdir.py <folder> <file.zip>
 """

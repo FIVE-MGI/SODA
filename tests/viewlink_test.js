@@ -18,7 +18,7 @@ const typical = () => ({
   qcFilter: { layer: "008um", thresholds: { total: { min: 20, max: null }, pctMt: { min: null, max: 25 } } },
   view: {
     v: 1, mode: "sbs", cam: [5120.5, 3890.2, -1.25], scam: [5000, 3900, -2], win: [1366, 722], tab: "clusters",
-    img: { on: true, op: 0.8 }, genes: [{ n: "MARKER_FASC1", c: "#ff3355", r: [0, 12] }, { n: "MARKER_EPI2", c: "#33ddff", r: [1, 7.5], on: false }],
+    img: { on: true, op: 0.8 }, cells: false, genes: [{ n: "MARKER_FASC1", c: "#ff3355", r: [0, 12] }, { n: "MARKER_EPI2", c: "#33ddff", r: [1, 7.5], on: false }],
     blend: "heatmap", palette: "viridis", gop: 0.9, ps: 1.5, tb: true, colorBy: "cluster", pick: 3, ov: ["regions"],
   },
 });

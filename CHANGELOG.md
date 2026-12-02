@@ -6,6 +6,8 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
 
 ### Added
 
+- **Show cells** (View tab, under Genes): untick it to see only the image; the cells or bins on the
+  slide (gene colours, clusters, outlines) come back when you tick it. Kept in view links.
 - **Prepare tab** (fourth tab, after Share): prepares your own data in the browser, with no
   install and nothing uploaded. Pick the files or the folder your instrument wrote, check what
   was found, choose where to save, Start. It writes the same files as `prepare.py` and
@@ -47,7 +49,6 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
 ### Removed
 
 - Removed the desktop app (app/, its build workflows and docs): SODA now prepares data in the browser.
-- Removed deid.py (renaming sample names through a key file).
 - Removed `prepare.py inspect` (`detect` lists the channels), `prepare.py ids`, `prepare.py userclusters`,
   `prepare.py vendor`, the genepack command line and options nobody changed (`--tile`, `--rgb-split`,
   `--workers`, `--tissue-smooth-um`, `--umap-sample`, `--no-hvg`, `--no-celltypes`).

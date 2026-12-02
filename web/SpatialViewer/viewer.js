@@ -115,7 +115,7 @@
   const S = {
     datasets: [], dsId: null, m: null, src: null, mode: "image", rna: null,
     channels: [],          // {index,name,color:[r,g,b] 0-1, hex, lo, hi, visible}
-    imgOpacity: 1, imgOn: true, geneOpacity: 1,
+    imgOpacity: 1, imgOn: true, geneOpacity: 1, cellsOn: true,
     exprKey: null, geneIndex: [], genes: [],   // genes: {name,hex,color,max,p99,n,positions,values,colors}
     geneBlend: "heatmap", pointScale: 1, genePalette: "genes", geneBin: 1, heat: null,
     tissue: { positions: null, key: null },
@@ -215,8 +215,7 @@
   function partMsgClear() { if (partMsg && stickyErr === partMsg) { stickyErr = null; status(null); } partMsg = null; }
 
   // ---- data sources -------------------------------------------------------------
-  // "static": a folder of files exported by prepare.py export, hosted anywhere (the only kind since
-  //           0.10.0 removed the live tile server, server.py). Often a PRIVATE blob container:
+  // "static": a folder of files exported by prepare.py export, hosted anywhere. Often a PRIVATE blob container:
   //           `qs` then appends the access token from /api/token to every request (see below).
   // ---- gene packs (genepack.py) ----------------------------------------------------------------
   // Exports made since the packs keep each layer's per-gene arrays in a few shards of ~64 MB
@@ -915,6 +914,7 @@
     const el = $("densityKey");
     const on = S.genes.filter((g) => g.visible !== false);
     const umap = inUmap();
+    if (!S.cellsOn && !umap) { el.hidden = true; return; }       // "Show cells" off: nothing on the slide to explain
     if (paint && S.mode === "image" && !umapByCat() && paint.active()) { el.innerHTML = paint.keyHtml(); el.hidden = false; return; }
     if (isRois() && S.mode === "image" && on.length && !umapByCat() && !umap) { el.innerHTML = window.SodaRoi.keyHtml(roiCtx()); el.hidden = false; return; }
     if (S.mode !== "image" || (S.geneBlend !== "heatmap" && !umap) || !on.length || umapByCat()) { el.hidden = true; return; }
@@ -1236,9 +1236,11 @@
     if (S.imgOn) for (const ch of S.channels) if (ch.visible) layers.push(channelLayer(ch, S.imgOpacity, nOn));
     // Colour by cluster replaces the gene density: one colour per bin, not two on top of each other.
     // Colour by a value (binpaint.js) replaces the gene density the same way
-    const pl = paint && !umapByCat() && paint.active() ? paint.layer(dotRadius(), S.geneOpacity * dotK()) : null;
+    // "Show cells" off: the image, molecules, outlines of regions and drawn shapes only
+    const cells = S.cellsOn;
+    const pl = cells && paint && !umapByCat() && paint.active() ? paint.layer(dotRadius(), S.geneOpacity * dotK()) : null;
     if (pl) layers.push(pl);
-    else if (!umapByCat()) {
+    else if (cells && !umapByCat()) {
       if (isRois()) {
         layers.push(...window.SodaRoi.geneLayers(roiCtx()));
       } else if (S.geneBlend === "heatmap") {
@@ -1248,15 +1250,15 @@
         for (const g of S.genes) if (g.visible !== false) layers.push(geneLayer(g));
       }
     }
-    if (OL && !OL.over) layers.push(...OL.layers);
+    if (cells && OL && !OL.over) layers.push(...OL.layers);
     layers.push(...molLayers());
     drawDensityKey();
     updateRegionReadout();
     for (const o of S.overlays) { const l = overlayLayer(o); if (l) layers.push(l); }
-    layers.push(...umapTissueLayers());
-    if (OL && OL.over) layers.push(...OL.layers);
+    if (cells) layers.push(...umapTissueLayers());
+    if (cells && OL && OL.over) layers.push(...OL.layers);
     layers.push(...lassoLayers());
-    const bq = binQcLayer(); if (bq) layers.push(bq);
+    const bq = cells && binQcLayer(); if (bq) layers.push(bq);
     layers.push(...umapSideLayers());
     deckgl.setProps({ layers });
   }
@@ -1773,6 +1775,7 @@
     ["#lassoMode option[value=bins]", "textContent", null],
     ["#lassoSaveCsv", "title", null],
     ["#bqGrey + span", "textContent", null], ["#bqReset", "title", null],
+    ["#cellsOn + span", "textContent", null], ["#rowCellsOn", "title", null],
     ["#lblVcMinPct", "textContent", null], ["#lblVcMinPct", "title", null], ["#vcCsv", "title", null],
     ["#plCsv", "title", null], ["#lblPlPts", "title", null],
     ["#lpHint", "textContent", "Drag around dots to light the same squares on the slide"],
@@ -2056,9 +2059,7 @@
                   // already drops to fewer runs; past it the exact layout's time grows with the bins and the
                   // sample's stays flat.
                   fastAbove: 20000, fastSample: 10000,
-                  // the time shown before a run (s): per bin on the exact path, flat in fast mode (desktop). Measured on
-                  // 8 shared efficiency cores (docs/PERFORMANCE.md): 50,000 bins with clustering 93-142 s on every bin,
-                  // 17-33 s in fast mode; an unshared desktop is faster, so these round to the middle
+                  // the time shown before a run (s): per bin on the exact path, flat in fast mode (desktop)
                   etaPerBin: 0.0015, etaFast: 20 };
   // The UMAP itself is one long sequential loop: 50,000 bins on every bin take over a minute on a desktop
   // core and would take several on a phone, long enough to be frozen by a locked screen. On touch the
@@ -5421,8 +5422,8 @@
     $("geneBlend").value = S.geneBlend;
     $("genePalette").value = S.genePalette;
     // marker squares start a little see-through, so the stains under them always show
-    S.imgOn = true; S.imgOpacity = 1; S.geneOpacity = hasProt ? 0.85 : 1;
-    $("imgOpacity").value = 1; $("geneOpacity").value = S.geneOpacity;
+    S.imgOn = true; S.imgOpacity = 1; S.geneOpacity = hasProt ? 0.85 : 1; S.cellsOn = true;
+    $("imgOpacity").value = 1; $("geneOpacity").value = S.geneOpacity; $("cellsOn").checked = true;
     syncImageButton();
     S.overlays = (S.m.overlays || []).map((o) => ({ ...o, on: false, data: null }));
     buildOverlayUI();
@@ -5802,6 +5803,7 @@
     // 0 hides the image (S.imgOn): drawn again, and listed again in Save image's legend, from the first step up
     $("imgOpacity").onchange = () => render();
     $("geneOpacity").oninput = (e) => { S.geneOpacity = +e.target.value; requestRender(); };
+    $("cellsOn").onchange = (e) => { S.cellsOn = e.target.checked; render(); };
     $("exprSelect").onchange = (e) => setExprKey(e.target.value);
     $("geneSearch").oninput = (e) => showGeneResults(e.target.value);
     $("geneSearch").onkeydown = (e) => {

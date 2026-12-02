@@ -18,8 +18,7 @@
 //                             (no embedding: all-NaN coords)
 //
 // Exact to SODA except: the drawn grid picture is composed from glyph masks Pillow rendered
-// (src/formats/geomx_font.js; characters outside it use .notdef), and the deid.* calls are not ported
-// (docs/DECISIONS.md). No DOM: runs in Node and in a Web Worker.
+// (src/formats/geomx_font.js; characters outside it use .notdef). No DOM: runs in Node and in a Web Worker.
 
 import { exportExpr } from '../expr/export.js';
 import { makeLayer } from '../expr/layer.js';

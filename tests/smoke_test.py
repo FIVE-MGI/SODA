@@ -1119,11 +1119,6 @@ def main(argv=None) -> int:
                     help="check the public exports in this folder (read only) instead of making them; default "
                          "SODA_TEST_DATA when that is a folder")
     args = ap.parse_args(argv)
-    for k, v in (("NODE_PATH", r"D:\SpatialVizBench\iphone\pw\node_modules"),
-                 ("PLAYWRIGHT_BROWSERS_PATH", r"D:\SpatialVizBench\iphone\browsers")):
-        if not os.environ.get(k) and Path(v).is_dir():   # unset: use this machine's bench Playwright, so no browser test skips
-            os.environ[k] = v
-            print(f"{k} was not set: using {v}")
     ids = [x for x in args.ids.split(",") if x] or list(PUBLIC)
     other = [x for x in ids if x not in PUBLIC]
     if other:

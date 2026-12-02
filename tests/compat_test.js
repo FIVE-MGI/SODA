@@ -3,7 +3,7 @@
 // prepare.py, because those folders are already on people's storage.
 //
 // tests/fixtures/old_exports/<version>.zip holds small synthetic exports written by old code, unpacked into a
-// temporary folder as <version>/<id>/ (tests/fixture_zip.js; make_old_exports.py there rebuilds them from git history):
+// temporary folder as <version>/<id>/ (tests/fixture_zip.js):
 //   v1-20261002  first public version: tiles, expr (no region.bin / hvg / umap), overlays, an RNA-seq set
 //   v2-20261104  regions, hvg/, umap/ (no clustering names), first protein grid (mat/ with p1 / p99_5)
 //   v2-20261111  protein grid with bg-asinh-v1 + mean/sd, qc.json; before binqc/ and user clusters
@@ -76,7 +76,7 @@ let packedIds = [];
 // WebGL context in the one software-rendered browser, and a few too many make it take contexts back
 let compareId = null;
 if (!versions.length) {
-  console.log(`SKIPPED: no old exports in ${FIX} (rebuild them with tests/fixtures/old_exports/make_old_exports.py)`); process.exit(0);
+  console.log(`SKIPPED: no old exports in ${FIX} (tests/fixtures/old_exports/*.zip)`); process.exit(0);
 }
 const readJson = (...p) => JSON.parse(fs.readFileSync(path.join(...p), "utf-8").replace(/\bNaN\b/g, "null"));
 // where a dataset's files are read from: an old fixture folder, or (version "current") the shared test data
