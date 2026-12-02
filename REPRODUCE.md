@@ -1,7 +1,7 @@
 # Reproducing the paper's numbers and figures
 
 This page says how to rebuild what the SODA paper reports, with the version of SODA it used
-(0.10.1, see [CHANGELOG.md](CHANGELOG.md)). Every command below is in this repository, and
+(0.11.0, see [CHANGELOG.md](CHANGELOG.md)). Every command below is in this repository, and
 every dataset in the paper is public: you need the repository and an internet connection.
 
 Three kinds of result, three kinds of promise:
@@ -17,7 +17,7 @@ Three kinds of result, three kinds of promise:
 ```bash
 git clone https://github.com/FIVE-MGI/SODA.git soda
 cd soda
-git checkout v0.10.1
+git checkout v0.11.0
 ```
 
 ## 2. The environment

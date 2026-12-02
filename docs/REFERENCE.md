@@ -65,8 +65,6 @@ To turn parts off, add to `prepare.py export`:
 | Switch | Skips |
 |---|---|
 | `--no-umap` | the UMAP and Leiden clusters (and so the suggested names) |
-| `--no-celltypes` | only the suggested cell-type names |
-| `--no-hvg` | the data Draw a region reads |
 
 To compute it again, delete `expr/<layer>/umap/` and export again. The settings are in
 `web/SpatialViewer/sectionumap.py`.

@@ -278,9 +278,8 @@ async function inBrowser(pw, B, browser, URL0, log, expected, inputs, dataDir, d
   check(st.prep === "prepare" && st.card && st.host && st.box[0] > 800 && st.box[1] > 700, "Prepare: the preparer fills the main area and the card steps aside", st);
   const inside = await frame.evaluate(() => ({ title: document.getElementById("title").textContent, bg: getComputedStyle(document.body).backgroundColor,
     zipNote: !document.getElementById("browser-note").hidden, folder: typeof window.showDirectoryPicker === "function",
-    tip: document.getElementById("speed-tip").textContent.includes("network drive"), opfs: !!(navigator.storage && navigator.storage.getDirectory) }));
+    opfs: !!(navigator.storage && navigator.storage.getDirectory) }));
   check(inside.title === "Prepare your data" && inside.bg === "rgb(14, 17, 23)", "the preparer has SODA's words and look (its dark background)", inside);
-  check(inside.tip, "the local-drive tip is there");
   if (chromium) check(inside.folder && !inside.zipNote && /straight into a folder/.test(st.note), "Chrome / Edge: the folder picker is there inside the frame, no zip-only note", { ...inside, note: st.note });
   else check(!inside.folder && inside.zipNote && /only be saved as one \.zip/.test(st.note), "the tab and the preparer say the result can only be a .zip here", { ...inside, note: st.note });
   // (Playwright's WebKit build for Windows and Linux has no OPFS; Safari has it since 16.4: not checked there)

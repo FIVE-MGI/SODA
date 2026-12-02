@@ -2,7 +2,7 @@
 
 What is in each version of SODA, in plain words. The details are in the [docs](README.md#more).
 
-## Unreleased
+## 0.11.0 (2 December 2026): prepare your data in the browser, simpler pages
 
 ### Added
 
