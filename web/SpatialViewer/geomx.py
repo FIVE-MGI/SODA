@@ -19,7 +19,7 @@ kind "rois") has one row per AOI:
                   quantification LOQ = max(2, NegGeoMean * NegGeoSD^2) per AOI
     barcodes      the Sample_ID (= DCC file name); cache only, never exported
     overlay       rois.geojson: one polygon per ROI, the dataset's region overlay
-    groupings     every categorical annotation column, de-identified as userclusters.py does,
+    groupings     every categorical annotation column, as userclusters.py writes them,
                   written at export as named clusterings with "source": "user"
     q3            GeomxTools' Q3 normalisation (Q3_RULE): each AOI's Q3 in the cache, the normFactors
                   per exported row in the layer's manifest entry ("q3") at export; the viewer
@@ -59,7 +59,6 @@ from pathlib import Path
 
 import numpy as np
 
-import deid
 
 LAYER_KEY = "rois"
 OVERLAY_FILE = "rois.geojson"
@@ -824,7 +823,7 @@ def grid_layout(slide_of: list[int], labels: list[tuple[str, str]], n_slides: in
     """A drawn grid for AOIs without positions: one block per slide, one cell per AOI.
 
     Returns (picture uint8 (H, W), centres (n, 2), circles [(cx, cy, r)]).
-    `labels[i]` = (ROI label, segment), already de-identified; slide headers are "Slide N".
+    `labels[i]` = (ROI label, segment); slide headers are "Slide N".
     """
     from PIL import Image, ImageDraw, ImageFont
     n = len(slide_of)
@@ -1035,8 +1034,8 @@ def prepare(args, log=print, geojson=None) -> Path:
             first.setdefault(v, len(first))
         return [first[v] for v in values], len(first)
     slide_of, n_slides = ordinal([col("slide", r) or col("scan", r) for r in rows])
-    roi_lab = [deid.anonymize(col("roi", r), "text", "geomx roi label") for r in rows]
-    seg_lab = [deid.anonymize(col("segment", r), "text", "geomx segment") for r in rows]
+    roi_lab = [col("roi", r) for r in rows]
+    seg_lab = [col("segment", r) for r in rows]
 
     # ---- positions, ROI polygons, image -----------------------------------------------------
     xy = np.full((n, 2), np.nan, np.float64)
@@ -1089,7 +1088,7 @@ def prepare(args, log=print, geojson=None) -> Path:
                 pts = [(a + (k + 1) * (b - a) / (len(members) + 1), iy) for k in range(len(members))]
             for j, p in zip(members, pts):
                 xy[j] = p
-            lab = deid.anonymize(g["label"], "text", "geomx roi label")
+            lab = g["label"]
             name = f"ROI {lab}" if len(scan_info) == 1 else f"Slide {slide_of[members[0]] + 1} · ROI {lab}"
             ring = [[round(float(x), 2), round(float(y), 2)] for x, y in poly]
             feats.append({"type": "Feature", "properties": {"name": name, "roi": lab, "slide": slide_of[members[0]] + 1,
@@ -1118,7 +1117,7 @@ def prepare(args, log=print, geojson=None) -> Path:
                               "maskAreaOverAnnotation": round(ratio, 4) if ratio is not None else None})
         if unplaced:
             log(f"[geomx] WARNING {len(unplaced)} AOIs have no ROI in the scan's OME-XML: no position, not drawn")
-        image = pyramid.build_image(src, ds_dir, tile=args.tile, log=log)
+        image = pyramid.build_image(src, ds_dir, log=log)
         src.close()
         if px_um and not np.isfinite(area).all():            # no area column: from the mask / polygon
             um2 = px_um * (scan_info[0]["px"][1] if scan_info[0]["px"] else px_um)
@@ -1130,7 +1129,7 @@ def prepare(args, log=print, geojson=None) -> Path:
         pic, centres, circles = grid_layout(slide_of, list(zip(roi_lab, seg_lab)), n_slides)
         xy = centres
         src = ArraySource(pic, "ROI grid (no scan image)")
-        image = pyramid.build_image(src, ds_dir, tile=args.tile, colors=["#ffffff"], log=log)
+        image = pyramid.build_image(src, ds_dir, colors=["#ffffff"], log=log)
         spot_px = 0.5 * GRID_CELL
         for j, (cx, cy, rad) in enumerate(circles):
             ring = [[round(float(x), 2), round(float(y), 2)] for x, y in _ellipse(cx, cy, rad, rad, 48)]
@@ -1189,7 +1188,7 @@ def prepare(args, log=print, geojson=None) -> Path:
     ntc_plate = {p: i for p, i in zip(plates, plate_ord)}
     info = {
         "nAoi": int(n), "nRoi": meta["nRois"], "nSlides": int(n_slides), "layout": meta["layout"],
-        "panels": [{"name": deid.anonymize(m["name"], "text", "geomx panel"), "version": m["version"],
+        "panels": [{"name": m["name"], "version": m["version"],
                     "targets": m["targets"], "probes": m["probes"], "negativeProbes": m["negativeProbes"]}
                    for m in pk["modules"]],
         "collapse": COLLAPSE_RULE, "loq": LOQ_RULE if neg else None,
@@ -1332,8 +1331,7 @@ def write_target_chunks(er, d: Path, mpp: float | None, chunk_um: float = 500.0,
 def write_groupings(er, d: Path, rows: dict, on: np.ndarray, log=print) -> dict | None:
     """umap/ with the annotation columns as named clusterings ("source": "user") and NO embedding.
 
-    Same files and index.json fields as userclusters.py writes, same de-identification
-    (userclusters.deidentify). Slide / scan names become "Slide 1" ...
+    Same files and index.json fields as userclusters.py writes. Slide / scan names become "Slide 1" ...
     unless prepare was run with --keep-slide-names. Returns the manifest's "umap" entry.
     """
     import sectionumap
@@ -1359,14 +1357,13 @@ def write_groupings(er, d: Path, rows: dict, on: np.ndarray, log=print) -> dict 
             vals = [f"{_SLIDE_ROLES[role]} {first[v]}" if v in first else "" for v in vals]
             name = _SLIDE_ROLES[role]
         cats, codes, why = uc.categorical(vals, None)
-        safe_col = deid.anonymize(name, "text", "geomx annotation column")
+        safe = str(name)
         if cats is None:
-            log(f"[geomx] annotation column '{safe_col}': not a grouping ({why})")
+            log(f"[geomx] annotation column '{safe}': not a grouping ({why})")
             continue
         if len(cats) > max(2, n_rows // 2):
-            log(f"[geomx] annotation column '{safe_col}': not a grouping ({len(cats)} values for {n_rows} AOIs: an id)")
+            log(f"[geomx] annotation column '{safe}': not a grouping ({len(cats)} values for {n_rows} AOIs: an id)")
             continue
-        safe, cats, codes, _ = uc.deidentify(name, cats, codes, None, key, log)
         lab = np.where(codes[h5_of_row] >= 0, codes[h5_of_row], -1).astype(np.int64)
         if len(set(lab[lab >= 0].tolist())) < 2:
             continue

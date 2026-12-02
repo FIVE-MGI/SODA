@@ -9,9 +9,9 @@
 #   1. finds Python 3.12 or 3.13 (python3.13, python3.12, python3, python on the PATH)
 #   2. makes a virtual environment in soda-env inside the repository (or reuses it)
 #   3. upgrades pip in it
-#   4. installs the exact package versions in web/SpatialViewer/requirements-lock.txt
-#   5. adds what the notebook needs (ipykernel, web/SpatialViewer/requirements-notebook.txt) and
-#      registers the environment as the Jupyter kernel "SODA", so VS Code and JupyterLab list it
+#   4. installs the exact package versions in web/SpatialViewer/requirements-lock.txt (with
+#      ipykernel, ipywidgets and Jupyter for the notebook)
+#   5. registers the environment as the Jupyter kernel "SODA", so VS Code and JupyterLab list it
 #   6. checks that every package imports (tools/check_install.py, about 10 seconds; up to a
 #      minute right after a fresh install)
 #
@@ -32,7 +32,6 @@ set -u
 REPO="$(cd "$(dirname "$0")" && pwd)"
 LOCK="$REPO/web/SpatialViewer/requirements-lock.txt"
 CHECK="$REPO/tools/check_install.py"
-NBREQ="$REPO/web/SpatialViewer/requirements-notebook.txt"
 PYTHON="${PYTHON:-}"
 VENV="${VENV:-}"
 
@@ -146,9 +145,7 @@ step "4/6 Installing the pinned packages (a few minutes the first time)"
   || fail "pip check found packages that do not fit together (listed above). Please report this with the output."
 
 # ---------------------------------------------------------------- 5. notebook
-step "5/6 Notebook support: ipykernel, and the Jupyter kernel SODA"
-"$VPY" -m pip install --disable-pip-version-check -r "$NBREQ" \
-  || fail "Installing ipykernel failed (see above). Check the internet connection and run this script again."
+step "5/6 Notebook support: the Jupyter kernel SODA"
 "$VPY" -m ipykernel install --user --name soda --display-name "SODA" \
   || fail "Registering the Jupyter kernel SODA failed (see above). Please report this with the output."
 

@@ -1,4 +1,4 @@
-r"""Rebuild tests/fixtures/localfolder/export/: a tiny SODA export for tests/localfolder_browser_test.js.
+r"""Rebuild tests/fixtures/localfolder/export.zip: a tiny SODA export for tests/localfolder_browser_test.js.
 
 Everything in it is made up here (random numbers, no lab data): a 5-channel OME-TIFF of 768 x 512 px with a bright
 "tissue" block, and about 300 hexagonal cells over it as a GeoJSON. SODA's own Python turns them into an export, as a
@@ -14,7 +14,8 @@ this computer).
 
     <soda-env python> tests/fixtures/localfolder/make_tiny_export.py [--keep <work folder>]
 
-Run it from anywhere; it writes only tests/fixtures/localfolder/export/ (replaced) and a temporary work folder.
+Run it from anywhere; it writes only tests/fixtures/localfolder/export.zip (replaced; the export folder's contents,
+packed by tests/fixtures/zipdir.py) and a temporary work folder.
 """
 from __future__ import annotations
 
@@ -28,6 +29,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(HERE.parent))
+import zipdir  # noqa: E402  (tests/fixtures/zipdir.py)
+
 APP = REPO / "web" / "SpatialViewer"
 DS = "tiny_local"
 W, H = 768, 512
@@ -81,13 +85,9 @@ def main() -> None:
         run(["prepare.py", "tiff", "--src", str(tif), "--cells", str(cells), "--pixel-size", "0.5", "--id", DS, "--out", str(cache), "--threads", "2"])
         run(["prepare.py", "export", "--id", DS, "--out", str(cache), "--dest", str(export), "--no-ids", "--threads", "2"])
         run(["catalog.py", str(export)])
-        dest = HERE / "export"
-        if dest.exists():
-            shutil.rmtree(dest)
-        shutil.copytree(export, dest)
-        n = sum(1 for p in dest.rglob("*") if p.is_file())
-        size = sum(p.stat().st_size for p in dest.rglob("*") if p.is_file())
-        print(f"wrote {dest}: {n} files, {size / 1024:.0f} kB")
+        dest = HERE / "export.zip"
+        n = zipdir.zip_folder(export, dest)
+        print(f"wrote {dest}: {n} files, {dest.stat().st_size / 1024:.0f} kB")
     finally:
         if not a.keep:
             shutil.rmtree(work, ignore_errors=True)

@@ -20,16 +20,21 @@ export async function tilePool({ files, openOpts, plan, grid = null, sinkSpec, m
   const runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const url = new URL('./worker.js', import.meta.url);
   const results = new Array(nch), gridResults = grid ? new Array(nch) : null;
-  const ch = Array.from({ length: nch }, () => ({ tilesDone: 0, written: 0, skipped: 0, bytes: 0, done: false }));
+  const ch = Array.from({ length: nch }, () => ({ statsFrac: plan.needsStatsPass ? 0 : 1, tilesDone: 0, written: 0, skipped: 0, bytes: 0, done: false }));
   const workers = [], idle = [], queue = [], taskInfo = new Map();
   let nextTask = 1, outstanding = 0, doneChannels = 0, failed = null, cancelled = false;
   let finish, fail;
   const allDone = new Promise((res, rej) => { finish = res; fail = rej; });
   allDone.catch(() => {});
   const total = plan.tilesPerChannel * nch;
+  // 16-bit and float images first measure each channel's brightness (the stats pass: the whole channel read and
+  // decoded once, about as long as its tiles) before any tile of it is made. `measured` (channels, fractional) and
+  // `overall` (stats 30 %, tiles 70 %, as runner.js) let the page show that pass instead of "0 / N tiles".
   const tick = setInterval(() => {
     const done = ch.reduce((a, x) => a + (x.done ? plan.tilesPerChannel : x.tilesDone), 0);
-    onProgress({ step: 'tiles', done, total });
+    if (!plan.needsStatsPass) { onProgress({ step: 'tiles', done, total }); return; }
+    const measured = ch.reduce((a, x) => a + x.statsFrac, 0);
+    onProgress({ step: 'tiles', done, total, measured, channels: nch, overall: 0.3 * (measured / nch) + 0.7 * (total ? done / total : 0) });
   }, 300);
 
   const pump = () => {
@@ -48,6 +53,11 @@ export async function tilePool({ files, openOpts, plan, grid = null, sinkSpec, m
         catch (err) { w.postMessage({ type: 'ack', id: m.id, error: String(err?.message ?? err) }); }
         break;
       case 'preview': onPreview(m); break;
+      case 'progress': {            // worker.js: a fraction of the task; only the stats pass needs it (tiles send counts)
+        const t = taskInfo.get(m.taskId);
+        if (t && t.kind === 'stats' && typeof m.frac === 'number' && isFinite(m.frac)) ch[t.c].statsFrac = Math.max(ch[t.c].statsFrac, Math.min(0.99, m.frac));
+        break;
+      }
       case 'counts': {
         const t = taskInfo.get(m.taskId); if (!t) break;
         Object.assign(ch[t.c], { written: m.written, skipped: m.skipped, bytes: m.bytes, tilesDone: m.written + m.skipped });
@@ -55,7 +65,9 @@ export async function tilePool({ files, openOpts, plan, grid = null, sinkSpec, m
       }
       case 'done': {
         taskInfo.delete(m.taskId); outstanding--; idle.push(w);
-        if (m.kind === 'stats') queue.push({ taskId: nextTask++, kind: 'tiles', c: m.c, stats: m.result });
+        // a measured channel's tiles go ahead of the stats passes still waiting, so tiles start after the first
+        // channel is measured, not after every channel is (same work in total, the output does not change)
+        if (m.kind === 'stats') { ch[m.c].statsFrac = 1; queue.unshift({ taskId: nextTask++, kind: 'tiles', c: m.c, stats: m.result }); }
         else {
           results[m.c] = m.result;
           if (gridResults) gridResults[m.c] = m.grid;

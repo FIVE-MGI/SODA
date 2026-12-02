@@ -9,7 +9,7 @@
 //           checkpoint (LZW clear codes, JPEG MCU rows) or from the strip start (deflate)
 //   spill   one huge progressive / multi-scan JPEG: coefficients decoded once into a store (memory if
 //           small, else opts.scratch), rows rendered from there
-import { ImageTooBigError, UnsupportedTiffError, fmtBytes } from './errors.js';
+import { ImageTooBigError, TiffError, UnsupportedTiffError, fmtBytes } from './errors.js';
 import { compressionName } from './parse.js';
 import { LzwDecoder, lzwDecode } from './codecs/lzw.js';
 import { inflate, InflateStream, packbitsDecode, PackBitsDecoder, reverseBits, undoPredictor2, undoPredictor3 } from './codecs/simple.js';
@@ -84,6 +84,19 @@ class InputReader {
   }
 }
 
+/** Every strip / tile ends inside the file: a copy that stopped early is refused at open, not mid-run. */
+export function checkWhole(file, offsets, counts) {
+  const size = file && file.size;
+  if (!(size > 0) || !offsets || !counts) return;
+  for (let i = 0; i < offsets.length; i++) {
+    const n = Number(counts[i]);
+    if (n > 0 && Number(offsets[i]) + n > size) {
+      const name = String(file.name || 'This image').split('/').pop();
+      throw new TiffError(`${name} is cut short. Copy it again.`);
+    }
+  }
+}
+
 class Mutex {
   constructor() { this.p = Promise.resolve(); }
   run(fn) { const r = this.p.then(fn, fn); this.p = r.catch(() => {}); return r; }
@@ -122,6 +135,7 @@ export class PageReader {
     if (p.predictor === 3 && !p.dtype.startsWith('float') && !IMAGE_CODEC.has(c)) throw new UnsupportedTiffError('This TIFF uses floating point prediction on integer data, which browser mode can\'t read.');
     const L = await p.dataLayout();
     this.offsets = L.offsets; this.counts = L.bytecounts; this.tables = L.jpegtables;
+    checkWhole(p.file, this.offsets, this.counts);
     this.W = p.imagewidth; this.H = p.imagelength;
     this.spp = p.samplesperpixel; this.planar = p.planarconfig; this.bps = p.bytesPerSample;
     this.sppC = this.planar === 1 ? this.spp : 1;

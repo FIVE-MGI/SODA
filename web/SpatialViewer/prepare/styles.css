@@ -132,10 +132,17 @@ code { background: var(--code); padding: 1px 5px; border-radius: 4px; word-break
 @media (prefers-reduced-motion: no-preference) { .drop { transition: background .15s, border-color .15s; } }
 
 /* pipeline page */
-.verdict { font-size: 1.05rem; margin: 0 0 10px; }
-.verdict.ok { color: var(--ok); }
-.verdict.warn { color: var(--warn); }
-.verdict.bad { color: var(--bad); }
+.say { margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; border-left: 4px solid var(--line); background: var(--soft); }
+.say p { margin: 3px 0; }
+.say .lbl, .todo .lbl { font-weight: 700; }
+.say .todo { font-weight: 600; }
+.say .unused { color: var(--muted); }
+.say.ok { border-left-color: var(--ok); }
+.say.warn { border-left-color: var(--warn); }
+.say.bad { border-left-color: var(--bad); }
+p.todo { margin: 6px 0; }
+.ev .lack { color: var(--warn); }
+.ev .lack::marker { content: "\2717  "; }
 .cand-list { list-style: none; margin: 0 0 12px; padding: 0; }
 .cand-list li { margin: 4px 0; }
 .ev { margin: 6px 0 12px; padding-left: 20px; }

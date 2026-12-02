@@ -5,14 +5,23 @@
 // Heavy heuristics that read big files are not ported.
 //
 //   const rep = await detect(tree, { kind, overrides, peek = true, log })
-//   rep = { verdict: 'certain'|'ambiguous'|'incomplete'|'unknown', reason, message, kind, variant, label,
-//           candidates: [cand], datasets: [{ verdict, kind, label, root, candidates, ... }], extras, suggestions }
+//   rep = { verdict: 'certain'|'partial'|'ambiguous'|'incomplete'|'unknown', reason, message, say, kind, variant, label,
+//           candidates: [cand], datasets: [{ verdict, kind, label, root, candidates, ... }], extras, renamed }
+//     say = { found, notFound, todo, unused }: the message for people, three short lines ("Found: ... / Not found: ...
+//           / Do this: ..." with one action) plus "Not used: ..."; message = the same as one line.
+//     'partial': it can be prepared, but a layer the format usually has is not there (say names it).
+//     renamed: names read under their right spelling ('cells (1).csv.gz' as cells.csv.gz): [[from, to]]. detect()
+//     renames those files in the tree (tree.renamePaths), so the readers find them too.
 //   cand = { kind, variant, label, root, status: 'complete'|'incomplete', evidence: [{what, where, detail}],
-//            missing: [{what, arg, fix}], choices: [{arg, why, options: [{path, size, note}]}], notes, args }
+//            missing: [{what, layer, todo, into}], lacks: [same: optional layers not found], choices: [{arg, why, options:
+//            [{path, size, note}]}], notes, args, say }
+//     into: the tree folder files added with "Add more files..." should go to.
 //   cand.args holds TREE paths (src, image, outs, gef, cellbin, ...), what the kind's runner reads.
 //
 // Differences from SODA's detect (on purpose): zip / tar / tar.gz downloads are read as they are (the input
 // layer mounts their members as folders), so a zipped Xenium output is a dataset here, not "unzip it first".
+// The names, layers and folders of each format are in formats.js (the rule table).
+import { FORMATS, formatName, innerFolder, norm, canonicalName } from './formats.js';
 
 export const PLATFORM_KINDS = ['visium', 'xenium', 'cosmx', 'merscope', 'stereoseq', 'geomx'];
 export const GENERIC_KINDS = ['akoya', 'tiff', 'rnaseq', 'anndata', 'omezarr', 'spatialdata'];
@@ -25,26 +34,7 @@ export const ALIASES = {
   ome_zarr: 'omezarr', ngff: 'omezarr', zarr: 'omezarr', 'spatial-data': 'spatialdata', spatial_data: 'spatialdata',
   sdata: 'spatialdata', 'anndata-zarr': 'anndata', 'spatial-h5ad': 'anndata', squidpy: 'anndata', 'ann-data': 'anndata',
 };
-export const KIND_WORDS = {
-  visium: 'Visium (Space Ranger output)', xenium: 'Xenium output folder', cosmx: 'CosMx flat files',
-  merscope: 'MERSCOPE region folder', stereoseq: 'Stereo-seq (SAW output)', geomx: 'GeoMx DSP study',
-  akoya: 'one TIFF per marker', tiff: 'one image file', rnaseq: 'single-cell RNA-seq', anndata: 'spatial AnnData',
-  omezarr: 'OME-Zarr image', spatialdata: 'SpatialData store',
-};
-export const NEEDS = {
-  visium: "Space Ranger's outs folder (binned_outputs/square_NNNum/ for Visium HD, or filtered_feature_bc_matrix.h5 + spatial/tissue_positions for classic Visium) and the full-resolution image given to spaceranger",
-  xenium: 'a Xenium output folder with morphology_focus/*.ome.tif, or with cells (cells table + cell_feature_matrix) and / or transcripts without the stain images',
-  cosmx: 'CosMx flat files: *_exprMat_file + *_metadata_file and / or *_tx_file (csv, csv.gz or parquet)',
-  merscope: 'a MERSCOPE region folder: detected_transcripts, cell_by_gene + cell_metadata and / or images/mosaic_*.tif',
-  stereoseq: 'the registered image <SN>_<stain>_regist.tif and a .gef / .gem(.gz) / .cellbin.gef file',
-  geomx: '*.dcc files (or a zip of them), a *.pkc probe kit file and an annotation sheet with a Sample_ID column',
-  akoya: 'a folder of TIFF files, one per marker, all the same size',
-  tiff: 'one image file (.qptiff, .ome.tif, .tif, .tiff, .btf)',
-  rnaseq: 'an .h5ad with a UMAP in obsm, or a 10x matrix folder (matrix.mtx, features.tsv, barcodes.tsv) with a UMAP CSV',
-  anndata: "an .h5ad file or an AnnData .zarr folder with the positions in obsm['spatial']",
-  omezarr: 'an OME-Zarr image folder (.zattrs with multiscales, or zarr.json)',
-  spatialdata: 'a SpatialData .zarr folder with a table in tables/ annotating a shapes element',
-};
+export const KIND_WORDS = Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.name]));
 export const KIND_ARGS = {
   visium: ['image', 'outs'], xenium: ['src'], cosmx: ['src'], merscope: ['src', 'cells_dir'],
   stereoseq: ['image', 'gef', 'gem', 'cellbin', 'tissue_mask'], geomx: ['dcc', 'pkc', 'annotation', 'image'],
@@ -93,20 +83,47 @@ function lca(rels) {
 }
 const lowerCmp = (a, b) => { const x = a.toLowerCase(), y = b.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; };
 const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : `${n.toLocaleString('en-US')} bytes`);
-const first = (files, ...names) => names.find((n) => files.has(n)) ?? null;
+/** The first of `names` that is in `files` (a Map name -> size), matched with norm(): its real name, or null. */
+function first(files, ...names) {
+  for (const n of names) if (files.has(n)) return n;
+  const real = new Map();
+  for (const k of files.keys()) { const m = norm(k); if (!real.has(m)) real.set(m, k); }
+  for (const n of names) { const k = real.get(norm(n)); if (k !== undefined) return k; }
+  return null;
+}
+/** The best table file `<anything><stem>.(parquet|csv.gz|csv)` in `files` (parquet first), matched with norm(). */
 function table(files, stem) {
   const rx = new RegExp(`(?:${stem})${TABLE_EXT}`, 'i');
   const rank = (n) => { const s = n.slice(n.lastIndexOf('.')).toLowerCase(); return s === '.parquet' ? 0 : s === '.gz' ? 1 : s === '.csv' ? 2 : 3; };
-  const hits = [...files.keys()].filter((n) => rx.test(n)).sort((a, b) => rank(a) - rank(b) || lowerCmp(a, b));
+  const hits = [...files.keys()].filter((n) => rx.test(n) || rx.test(norm(n))).sort((a, b) => rank(a) - rank(b) || lowerCmp(a, b));
   return hits[0] ?? null;
 }
+/** A sub-folder of `rel` by name, matched with norm(): its real name, or null. */
+function subdir(t, rel, name) {
+  const d = t.d(rel);
+  if (d.has(name)) return name;
+  for (const k of d) if (norm(k) === norm(name)) return k;
+  return null;
+}
 export const isTiffName = (n) => TIFF_RX.test(n);
-export const isTranscriptsStore = (n) => String(n).toLowerCase().endsWith('transcripts.zarr.zip');
+
+/** Undo copy suffixes and upper case in known names (formats.js), in the tree itself: [[from, to]] of the files moved. */
+export function canonicalizeTree(tree) {
+  if (!tree || typeof tree.renamePaths !== 'function' || typeof tree.list !== 'function') return [];
+  const archives = new Set(tree.list().filter((i) => i.type !== 'file').map((i) => i.path));
+  return tree.renamePaths((p) => {
+    let pre = '';
+    return p.split('/').map((s) => {
+      pre = pre ? pre + '/' + s : s;
+      return archives.has(pre) ? s : (canonicalName(s) ?? s);
+    }).join('/');
+  });
+}
 
 // ------------------------------------------------------------------------- the listing
 /** Folders and files of the tree: archives (.zip, .tar, peeked .tar.gz) are folders too. */
 export class Listing {
-  constructor() { this.files = new Map(); this.dirs = new Map(); this.nFiles = 0; this.single = null; this.archives = []; }
+  constructor() { this.files = new Map(); this.dirs = new Map(); this.nFiles = 0; this.single = null; this.archives = []; this.broken = []; }
   _ensure(d) {
     if (this.files.has(d)) return;
     this.files.set(d, new Map()); this.dirs.set(d, new Set());
@@ -128,6 +145,7 @@ export async function listTree(tree, { peekTgz = true, log = () => {} } = {}) {
       L.addFile(info.path, info.size);          // as SODA sees it: a file ...
       if (info.expanded) L.addDir(info.path);   // ... whose members this tree reads as a folder
       L.archives.push(info.path);
+      if (info.failed) L.broken.push(info.path);
     } else if (info.type === 'tgz') {
       L.addFile(info.path, info.size);
       L.archives.push(info.path);
@@ -136,7 +154,7 @@ export async function listTree(tree, { peekTgz = true, log = () => {} } = {}) {
           const members = await tree.peek(info.path, { maxEntries: 2000, maxBytes: 512 << 20 });
           for (const m of members) L.addFile(m.path, m.size);
           L.addDir(info.path);
-        } catch (e) { log(`[detect] ${info.path}: could not look inside (${e.message || e})`); }
+        } catch (e) { L.broken.push(info.path); log(`[detect] ${info.path}: could not look inside (${e.message || e})`); }
       }
     } else L.addFile(info.path, info.size);
   }
@@ -194,7 +212,7 @@ async function pngSize(tree, path) {
 async function csvFirstCell(tree, path) {
   const b = await smallBytes(tree, path, 4096);
   if (!b) return null;
-  let s = new TextDecoder().decode(b).replace(/^﻿/, '');
+  let s = new TextDecoder().decode(b).replace(/^\ufeff/, '');
   s = s.split(/\r?\n/)[0];
   return s.split(',')[0].trim().replace(/^"|"$/g, '').trim().toLowerCase();
 }
@@ -232,12 +250,35 @@ async function h5adObsm(ctx, path) {
 
 // ------------------------------------------------------------------------- candidates
 function cand(kind, variant, label, root, isFile = false) {
-  return { kind, variant, label, root, status: 'complete', evidence: [], missing: [], choices: [], notes: [], args: {}, info: {},
-    _file: isFile, _claimDirs: [], _claimFiles: [] };
+  return { kind, variant, label, root, status: 'complete', evidence: [], missing: [], lacks: [], choices: [], notes: [], args: {}, info: {},
+    _file: isFile, _claimDirs: [], _claimFiles: [], _extras: [] };
 }
 const ev = (c, what, where, detail = '') => c.evidence.push({ what, where: where || '.', detail });
-const miss = (c, what, arg = null, fix = '') => c.missing.push({ what, arg, fix });
+// the one action of a "Do this:" line
+const ADD_IT = "Click 'Add more files...' and choose it.";
+const ADD_THEM = "Click 'Add more files...' and choose them.";
+const addTodo = (files) => (/ and | or /.test(files) || /files|tables/.test(files) ? ADD_THEM : ADD_IT);
+const folderTodo = (kind) => `Click 'Choose a folder...' and pick the whole ${formatName(kind)} output folder.`;
+/** Something the dataset cannot do without: "Not found: {what}" / "Do this: {todo}". extra: { arg, into }. */
+const miss = (c, what, todo, extra = {}) => c.missing.push({ what, todo, arg: null, into: c._file ? parentOf(c.root) : c.root, ...extra });
+/** A layer the format usually has, not found: "Not found: {files}, so there will be no {words}." extra: { files, into, todo }. */
+function lack(c, key, extra = {}) {
+  const L = FORMATS[c.kind].layers[key];
+  const files = extra.files || L.files;
+  c.lacks.push({ what: files, layer: L.words, todo: extra.todo || (L.folder ? folderTodo(c.kind) : addTodo(files)), into: extra.into ?? c.root, key });
+}
 const choice = (c, arg, why, options) => c.choices.push({ arg, why, options });
+/** A folder from inside an output, chosen on its own ("one level too low"). */
+function tooLow(c, format, folder, up) {
+  c._say = { found: `the '${folder}' folder from inside a ${format} output.`, notFound: `the rest of the ${format} output.`,
+    todo: `Choose the folder ${up === 2 ? 'two levels' : 'one level'} up.` };
+  miss(c, c._say.notFound, c._say.todo);
+}
+/** A file that could not be opened (damaged, cut short, or not what its name says). */
+function unreadable(c, name) {
+  c._say = { found: `${name}, but it could not be opened.`, notFound: '', todo: 'Copy it again, then choose it again.' };
+  miss(c, `${name} could not be opened`, c._say.todo);
+}
 
 // ---- xenium
 function findXenium(cx) {
@@ -245,56 +286,42 @@ function findXenium(cx) {
   for (const [rel, f] of t.files) {
     if (t.single) break;
     const d = t.d(rel);
-    const stains = d.has('morphology_focus') ? [...t.f(join(rel, 'morphology_focus')).keys()].filter((n) => n.toLowerCase().includes('.ome.tif')).sort() : [];
+    const mf = subdir(t, rel, 'morphology_focus');
+    const stains = mf ? [...t.f(join(rel, mf)).keys()].filter((n) => n.toLowerCase().includes('.ome.tif')).sort() : [];
     const cells = first(f, 'cells.parquet', 'cells.csv.gz', 'cells.csv');
-    const mdir = d.has('cell_feature_matrix') ? t.f(join(rel, 'cell_feature_matrix')) : new Map();
-    const matrix = f.has('cell_feature_matrix.h5') ? 'cell_feature_matrix.h5' : (first(mdir, 'matrix.mtx.gz', 'matrix.mtx') ? 'cell_feature_matrix/' : null);
-    const tx = first(f, 'transcripts.parquet', 'transcripts.zarr.zip') || (d.has('transcripts.zarr') ? 'transcripts.zarr' : null);
+    const mx = subdir(t, rel, 'cell_feature_matrix');
+    const mdir = mx ? t.f(join(rel, mx)) : new Map();
+    const matrix = first(f, 'cell_feature_matrix.h5') || (first(mdir, 'matrix.mtx.gz', 'matrix.mtx') ? 'cell_feature_matrix/' : null);
+    const tx = first(f, 'transcripts.parquet', 'transcripts.zarr.zip') || (subdir(t, rel, 'transcripts.zarr') ? 'transcripts.zarr' : null);
     const old = first(f, 'morphology_focus.ome.tif', 'morphology_mip.ome.tif');
-    const strong = f.has('experiment.xenium') || matrix || tx === 'transcripts.zarr.zip' || tx === 'transcripts.zarr' || f.has('cells.zarr.zip') || old;
-    const weak = ['transcripts.parquet', 'cells.parquet', 'cells.csv.gz', 'cell_boundaries.parquet', 'nucleus_boundaries.parquet', 'morphology.ome.tif', 'gene_panel.json'].filter((n) => f.has(n)).length;
+    const strong = first(f, 'experiment.xenium') || matrix || tx === 'transcripts.zarr.zip' || tx === 'transcripts.zarr' || first(f, 'cells.zarr.zip') || old;
+    const weak = ['transcripts.parquet', 'cells.parquet', 'cells.csv.gz', 'cell_boundaries.parquet', 'nucleus_boundaries.parquet', 'morphology.ome.tif', 'gene_panel.json'].filter((n) => first(f, n)).length;
     if (!(stains.length || strong || weak >= 2)) continue;
     const hasCells = !!(cells && matrix);
     const parts = [...(hasCells ? ['cells'] : []), ...(tx ? ['molecules'] : [])];
-    const imageFile = old || (f.has('morphology.ome.tif') ? 'morphology.ome.tif' : null);
-    const noImage = !stains.length && !!strong && !imageFile && !!(hasCells || tx);
-    const c = cand('xenium', parts.join('+') || 'stains', 'Xenium (' + [...(stains.length ? ['stains'] : []), ...parts, ...(noImage ? ['no stain images'] : [])].join(', ') + ')', rel);
+    const words = [...(stains.length ? ['stain images'] : []), ...parts];
+    const c = cand('xenium', parts.join('+') || 'stains', words.length ? `Xenium: ${words.join(', ')}` : 'Xenium', rel);
     c.info = { stains: stains.length, cells, matrix, transcripts: tx };
     if (stains.length) {
-      ev(c, 'stain images', join(rel, 'morphology_focus') + '/', `${stains.length} file(s): ${stains.slice(0, 4).join(', ')}${stains.length > 4 ? ' ...' : ''}`);
-      c._claimDirs.push(join(rel, 'morphology_focus'));
-    } else if (noImage) c.notes.push(`no stain images (morphology_focus/*.ome.tif): drawn on a ${tx ? 'transcript' : 'cell'} density background instead`);
-    else {
-      const why = imageFile ? ` (${imageFile} without morphology_focus/ is the single-file layout of Xenium Onboard Analysis 1.x: the xenium reader needs the morphology_focus/ folder of 2.0 and later; the file can be prepared on its own as "one image file")` : '';
-      miss(c, 'the stain images morphology_focus/*.ome.tif' + why, null, 'copy the morphology_focus folder of the Xenium output into this folder');
-    }
-    if (f.has('experiment.xenium')) ev(c, 'pixel size', join(rel, 'experiment.xenium'));
-    else if (noImage) c.notes.push("no experiment.xenium: Xenium's usual pixel size (0.2125 µm) is taken for the background's grid");
-    else c.notes.push("no experiment.xenium: the pixel size comes from the image's own OME metadata");
-    if (hasCells) {
-      ev(c, 'cells layer', rel, `${cells} + ${matrix}`);
-      const ol = first(f, 'cell_boundaries.parquet', 'cell_boundaries.csv.gz', 'cell_boundaries.csv', 'cells.zarr.zip');
-      if (ol) {
-        const nuc = first(f, 'nucleus_boundaries.parquet', 'nucleus_boundaries.csv.gz', 'nucleus_boundaries.csv');
-        ev(c, 'cell outlines', join(rel, ol), nuc && ol !== 'cells.zarr.zip' ? `+ ${nuc}` : '');
-      }
+      ev(c, 'stain images', join(rel, mf) + '/', `${stains.length} file${stains.length > 1 ? 's' : ''}`);
+      c._claimDirs.push(join(rel, mf));
     } else {
-      const lack = [['cells.parquet / cells.csv.gz', cells], ['cell_feature_matrix', matrix]].filter(([, v]) => !v).map(([n]) => n);
-      c.notes.push('no ' + lack.join(' and no ') + ': no cells layer');
+      // Xenium Onboard Analysis 1.x kept its image in one file (morphology_focus.ome.tif): read without it, and say so
+      lack(c, 'image');
+      if (old) c._extras.push(join(rel, old));
     }
-    if (d.has('cell_feature_matrix')) c._claimDirs.push(join(rel, 'cell_feature_matrix'));
+    if (hasCells) {
+      ev(c, 'cells', join(rel, cells), matrix.replace(/\/$/, ''));
+      const ol = first(f, 'cell_boundaries.parquet', 'cell_boundaries.csv.gz', 'cell_boundaries.csv', 'cells.zarr.zip');
+      if (ol) ev(c, 'cell outlines', join(rel, ol));
+    } else lack(c, 'cells', { files: [...(cells ? [] : ['cells.parquet']), ...(matrix ? [] : ['cell_feature_matrix.h5'])].join(' and ') });
+    if (mx) c._claimDirs.push(join(rel, mx));
     for (const z of ['transcripts.zarr.zip', 'cells.zarr.zip', 'analysis.zarr.zip', 'transcripts.zarr', 'cells.zarr']) if (d.has(z)) c._claimDirs.push(join(rel, z));
-    if (tx) ev(c, 'molecules layer', join(rel, tx)); else c.notes.push('no transcripts file: no molecules layer');
-    if (f.has('Custom_annotation.geojson')) ev(c, 'overlay', join(rel, 'Custom_annotation.geojson'));
+    if (tx) ev(c, 'molecules', join(rel, tx)); else lack(c, 'molecules');
+    if (!words.length) miss(c, c.lacks.map((l) => l.what).join(' and '), folderTodo('xenium'));
+    const ann = first(f, 'Custom_annotation.geojson');
+    if (ann) ev(c, 'drawings', join(rel, ann));
     c.args.src = rel;
-    out.push(c);
-  }
-  // a lone transcripts store given on its own
-  if (t.single && isTranscriptsStore(nameOf(t.single))) {
-    const c = cand('xenium', 'molecules', 'Xenium (molecules, no stain images)', t.single, true);
-    ev(c, 'molecules layer', t.single, 'a Xenium transcripts store on its own');
-    c.notes.push('no stain images (morphology_focus/*.ome.tif): drawn on a transcript density background instead');
-    c.args.src = t.single;
     out.push(c);
   }
   return out;
@@ -331,46 +358,45 @@ async function findVisium(cx) {
   for (const [rel, squares, sp] of found) {
     const f = t.f(rel), d = t.d(rel), name = nameOf(rel);
     const parName = nameOf(parentOf(rel));
-    if (SQUARE.test(name) && parName === 'binned_outputs' && !squares.length) {
-      const c = cand('visium', 'visium-hd', 'one bin-size folder of a Visium HD run', rel);
-      ev(c, 'one Visium HD bin folder', rel + '/');
-      miss(c, `this is binned_outputs/${name}, one bin size of a Visium HD run: give the outs folder (two levels up) so that every bin size is read`, null, 'give the outs folder instead');
+    // one bin size of a Visium HD run (binned_outputs/square_008um), by its name or by its scale factors (bin_size_um)
+    let oneBin = SQUARE.test(name) && parName === 'binned_outputs' && !squares.length;
+    if (!oneBin && !squares.length && cx.peek && t.f(join(rel, 'spatial')).has('scalefactors_json.json')) {
+      const j = await smallJson(cx.tree, join(rel, 'spatial', 'scalefactors_json.json'));
+      oneBin = !!(j && j.bin_size_um != null);
+    }
+    if (oneBin) {
+      const c = cand('visium', 'visium-hd', 'one bin size of a Visium HD output', rel);
+      tooLow(c, 'Visium HD', name, 2);
       out.push(c);
       continue;
     }
     const layers = [], bad = [];
     for (const s of squares) {
       const base = join(rel, 'binned_outputs', s);
-      const lack = [...(t.f(base).has('filtered_feature_bc_matrix.h5') ? [] : ['filtered_feature_bc_matrix.h5']),
+      const lk = [...(t.f(base).has('filtered_feature_bc_matrix.h5') ? [] : ['filtered_feature_bc_matrix.h5']),
         ...(t.f(join(base, 'spatial')).has('tissue_positions.parquet') ? [] : ['spatial/tissue_positions.parquet'])];
-      if (lack.length) bad.push(`binned_outputs/${s}: no ` + lack.join(' and no '));
+      if (lk.length) bad.push([s, lk.join(' and ')]);
       else layers.push(`${String(parseInt(SQUARE.exec(s)[1], 10)).padStart(3, '0')}um`);
     }
     const pos = first(sp, ...POSITIONS);
     let h5 = f.has('filtered_feature_bc_matrix.h5');
     if (!h5) h5 = [...f.keys()].filter((n) => n.endsWith('_filtered_feature_bc_matrix.h5')).length === 1;
+    const lackSpots = [...(h5 ? [] : ['filtered_feature_bc_matrix.h5']), ...(pos ? [] : ['spatial/tissue_positions.parquet'])].join(' and ');
     if (h5 && pos) layers.push('spots');
-    else if (!squares.length) {
-      if (!h5) bad.push('no filtered_feature_bc_matrix.h5' + (d.has('filtered_feature_bc_matrix') ? ' (only the matrix folder filtered_feature_bc_matrix/ is here: the Visium reader reads the .h5 file)' : ''));
-      if (!pos) bad.push('no spatial/tissue_positions.parquet (or tissue_positions.csv / tissue_positions_list.csv)');
-    }
     const hd = layers.some((k) => k !== 'spots') || squares.length > 0;
     const droot = rel && name.toLowerCase() === 'outs' ? parentOf(rel) : rel;
-    const c = cand('visium', hd ? 'visium-hd' : 'visium', hd ? 'Visium HD' : 'Visium (classic, 55 µm spots)', droot);
+    const c = cand('visium', hd ? 'visium-hd' : 'visium', hd ? 'Visium HD' : 'Visium', droot);
     c.info = { layers, outs: rel };
     c._claimDirs.push(rel);
+    const bins = layers.filter((k) => k !== 'spots').map((k) => `${parseInt(k, 10)} \u00b5m`);
     if (layers.length) {
-      ev(c, 'Space Ranger output', rel ? rel + '/' : '.', 'layers ' + layers.join(', '));
-      c.notes.push(...bad.map((b) => b + ': that layer is skipped'));
-      const more = layers.filter((k) => !['008um', '016um', 'spots'].includes(k));
-      if (more.length && more.length < layers.filter((k) => k !== 'spots').length) c.notes.push('the 008um / 016um layers are built unless you choose others under "More options" (bins): ' + more.join(', ') + ' can be added');
-    } else {
-      ev(c, 'Space Ranger output', rel ? rel + '/' : '.', 'no complete count layer');
-      for (const b of bad) miss(c, b);
-    }
+      ev(c, 'Space Ranger output', rel ? rel + '/' : '.', bins.length ? `bins of ${bins.join(', ')}` : 'spots');
+      for (const [s, files] of bad) c.lacks.push({ what: `${files} in binned_outputs/${s}`, layer: `${parseInt(SQUARE.exec(s)[1], 10)} \u00b5m bins`, todo: folderTodo('visium'), into: c.root });
+    } else miss(c, squares.length ? `${bad.map(([s, files]) => `${files} in binned_outputs/${s}`).join('; ')}` : lackSpots,
+      "Click 'Choose a folder...' and pick the outs folder Space Ranger made.");
     c.args.outs = rel;
     // the image given to spaceranger: a TIFF near the outs folder (not inside spatial/ or binned_outputs/)
-    if (cx.ov.image) { c.args.image = cx.ov.image; ev(c, 'full-resolution image (given by you)', cx.ov.image); out.push(c); continue; }
+    if (cx.ov.image) { c.args.image = cx.ov.image; ev(c, 'microscope image', cx.ov.image); out.push(c); continue; }
     const expect = await visiumExpect(cx, rel, squares);
     const tifs = [];
     for (const [r, ff] of t.files) {
@@ -397,12 +423,12 @@ async function findVisium(cx) {
     }
     const pub = (o) => ({ path: o.path, size: o.size, sizeText: mb(o.size), note: o.match ? 'the size Space Ranger recorded' : o.match === false ? 'not the size Space Ranger recorded' : '' });
     if (pick) { /* chosen above */ } else if (!tifs.length) {
-      miss(c, 'the full-resolution image given to `spaceranger count --image` (it is not inside the Space Ranger folder; add it next to the folder)', 'image', 'add the image file too; not tissue_hires_image.png, which is downscaled');
-    } else if (expect && good.length === 1) { pick = good[0]; why = `its size ${pick.pixels} px is the one Space Ranger recorded`; }
-    else if (expect && good.length > 1) choice(c, 'image', `${good.length} images have the size Space Ranger recorded; which one was given to spaceranger?`, good.map(pub));
-    else if (tifs.length === 1) { pick = tifs[0]; why = 'the only TIFF next to the Space Ranger folder' + (expect && tifs[0].match === false ? ' (but not the size Space Ranger recorded: check it, or set the image scale)' : ''); }
-    else choice(c, 'image', `${tifs.length} TIFF files are next to the Space Ranger folder; which one was given to spaceranger?`, tifs.map(pub));
-    if (pick) { c.args.image = pick.path; ev(c, 'full-resolution image', pick.path, `${mb(pick.size)}; ${why}`); c._claimFiles.push(pick.path); }
+      miss(c, FORMATS.visium.layers.image.files, ADD_IT, { arg: 'image', into: droot });
+    } else if (expect && good.length === 1) { pick = good[0]; why = 'the size Space Ranger recorded'; }
+    else if (expect && good.length > 1) choice(c, 'image', `${good.length} images have the size Space Ranger recorded. Which one did you give Space Ranger?`, good.map(pub));
+    else if (tifs.length === 1) { pick = tifs[0]; why = expect && tifs[0].match === false ? 'not the size Space Ranger recorded: check it is the right image' : 'the only .tif here'; }
+    else choice(c, 'image', `${tifs.length} .tif images are here. Which one did you give Space Ranger?`, tifs.map(pub));
+    if (pick) { c.args.image = pick.path; ev(c, 'microscope image', pick.path, `${mb(pick.size)}; ${why}`); c._claimFiles.push(pick.path); }
     for (const o of tifs) c._claimFiles.push(o.path);
     out.push(c);
   }
@@ -458,32 +484,32 @@ function findMerscope(cx) {
       const others = full.filter((cd) => cd !== r);
       if (others.length) cellNote = 'other segmentation runs here are not used: ' + others.map((o) => o.slice(r.length).replace(/^\//, '')).join(', ') + ' (the "cells folder" option picks one)';
     } else if (full.length === 1) cellsDir = full[0];
-    else if (full.length > 1) choice(c, 'cells_dir', `${full.length} folders hold cell_by_gene + cell_metadata (segmentation runs); which one?`, full.map((cd) => ({ path: cd, size: [...t.f(cd).values()].reduce((a, b) => a + b, 0) })));
+    else if (full.length > 1) choice(c, 'cells_dir', `${full.length} folders hold cells (cell_by_gene and cell_metadata). Which one should be used?`, full.map((cd) => ({ path: cd, size: [...t.f(cd).values()].reduce((a, b) => a + b, 0) })));
     const useImages = mos.size > 0 && transform && cx.ov.images !== 'none';
     const hasCells = cellsDir !== null || c.choices.length > 0;
     const parts = [...(useImages ? ['images'] : []), ...(hasCells ? ['cells'] : []), ...(tx ? ['molecules'] : [])];
     c.variant = parts.join('+') || 'nothing';
-    c.label = 'MERSCOPE (' + (parts.join(', ') || 'nothing usable') + ')';
+    c.label = parts.length ? 'MERSCOPE: ' + parts.join(', ').replace('images', 'stain images') : 'MERSCOPE';
     c.info = { zPlanes: [...mos.keys()].sort((a, b) => a - b), stains: [...new Set([...mos.values()].flatMap((v) => [...v.keys()]))].sort() };
     if (mos.size) {
-      ev(c, 'mosaic images', imgRel ? imgRel + '/' : '.', `${[...mos.values()].reduce((a, v) => a + v.size, 0)} file(s), z-planes ${c.info.zPlanes.join(', ')}, stains ${c.info.stains.join(', ')}`);
+      ev(c, 'stain images', imgRel ? imgRel + '/' : '.', `${c.info.stains.join(', ')}`);
       if (imgRel !== r) c._claimDirs.push(imgRel); else for (const v of mos.values()) for (const fn of v.values()) c._claimFiles.push(join(imgRel, fn));
-      if (transform) ev(c, 'pixel positions', join(tdir, 'micron_to_mosaic_pixel_transform.csv'));
-      else if (cx.ov.images !== 'none') miss(c, `micron_to_mosaic_pixel_transform.csv next to the mosaic images (${tdir}/): without it the images cannot be placed`, 'images', 'copy it into the images folder, or set "images" to none under More options');
-    } else c.notes.push('no images/mosaic_<stain>_z<k>.tif: a grey transcript-density background is used');
-    if (tx) ev(c, 'molecules layer', join(tx[0], tx[1]), mb(t.f(tx[0]).get(tx[1])));
-    else c.notes.push('no detected_transcripts file: no molecules layer');
+      if (!transform && cx.ov.images !== 'none') lack(c, 'image', { files: 'micron_to_mosaic_pixel_transform.csv', into: tdir, todo: ADD_IT });
+    } else if (cx.ov.images !== 'none') lack(c, 'image');
+    if (tx) ev(c, 'molecules', join(tx[0], tx[1]), mb(t.f(tx[0]).get(tx[1])));
+    else lack(c, 'molecules');
     if (cellsDir !== null && cellsDir !== 'given') {
-      ev(c, 'cells layer', cellsDir || '.', cellAt.get(cellsDir).join(' + '));
+      ev(c, 'cells', cellsDir || '.', cellAt.get(cellsDir).join(' + '));
       const ol = [...t.f(cellsDir).keys()].sort().find((n) => /^(cell_boundaries|.*micron_space)\.parquet$/i.test(n)) || (t.d(cellsDir).has('cell_boundaries') ? 'cell_boundaries/' : null);
       if (ol) ev(c, 'cell outlines', join(cellsDir, ol));
       if (cellsDir !== r) c.args.cells_dir = cellsDir;
     } else if (!c.choices.length && !cx.ov.cells_dir) {
-      const half = mine.filter((cd) => cellAt.get(cd).some(Boolean));
-      c.notes.push((half.length ? 'only one of cell_by_gene / cell_metadata is here' : 'no cell_by_gene + cell_metadata') + ': no cells layer');
+      const half = mine.find((cd) => cellAt.get(cd).some(Boolean));
+      const files = half ? ['cell_by_gene.csv', 'cell_metadata.csv'].filter((_, i) => !cellAt.get(half)[i]).join(' and ') : undefined;
+      lack(c, 'cells', { files, into: half ?? r });
     }
     if (cellNote) c.notes.push(cellNote);
-    if (!(tx || hasCells || useImages) && !c.missing.length) miss(c, 'detected_transcripts, or cell_by_gene + cell_metadata, or mosaic images with their transform file');
+    if (!(tx || hasCells || useImages)) miss(c, c.lacks.map((l) => l.what).join(' and '), folderTodo('merscope'));
     c.args.src = r;
     out.push(c);
   }
@@ -496,7 +522,7 @@ function findCosmx(cx) {
   const tables = new Map(), prefixOf = new Map(), imgDirs = new Map();
   for (const [rel, f] of t.files) {
     for (const fn of f.keys()) {
-      const m = CX_TABLE.exec(fn);
+      const m = CX_TABLE.exec(norm(fn));
       if (m) {
         if (!tables.has(rel)) tables.set(rel, {});
         const role = CX_ROLE[m[2].toLowerCase()];
@@ -538,7 +564,7 @@ function findCosmx(cx) {
     for (const rel of [...g].sort((a, b) => depthOf(a) - depthOf(b) || lowerCmp(a, b))) {
       for (const [role, names] of Object.entries(tables.get(rel))) {
         const stems = new Map();
-        for (const n of names) { const s = n.replace(new RegExp(TABLE_EXT, 'i'), '').toLowerCase(); if (!stems.has(s)) stems.set(s, new Map()); stems.get(s).set(n, 0); }
+        for (const n of names) { const s = norm(n).replace(new RegExp(TABLE_EXT, 'i'), ''); if (!stems.has(s)) stems.set(s, new Map()); stems.get(s).set(n, 0); }
         for (const s of [...stems.keys()].sort()) (roles[role] ||= []).push([rel, table(stems.get(s), '.*')]);
       }
     }
@@ -551,32 +577,35 @@ function findCosmx(cx) {
     const hasCells = !!(have.matrix && have.cells);
     const placed = pictures && !!(have.fov_positions || have.cells);
     const parts = [...(placed ? ['images'] : []), ...(hasCells ? ['cells'] : []), ...(have.transcripts ? ['molecules'] : [])];
-    const c = cand('cosmx', parts.join('+') || 'nothing', 'CosMx (' + (parts.join(', ') || 'nothing usable') + ')', base);
-    const words = { matrix: 'counts per cell', cells: 'cell table', fov_positions: 'FOV positions', transcripts: 'molecules layer' };
-    for (const k of ['matrix', 'cells', 'fov_positions', 'transcripts']) {
-      if (have[k]) ev(c, words[k], join(...have[k]), mb(t.f(have[k][0]).get(have[k][1])));
-      if ((roles[k] || []).length > 1) choice(c, null, `${roles[k].length} *${k} tables are in this folder and the CosMx reader would take the first: keep one slide per folder`, roles[k].map((x) => ({ path: join(...x), size: t.f(x[0]).get(x[1]) })));
+    const c = cand('cosmx', parts.join('+') || 'nothing', parts.length ? 'CosMx: ' + parts.join(', ') : 'CosMx', base);
+    const words = { matrix: 'counts per cell', cells: 'cell table', fov_positions: 'image positions', transcripts: 'molecules' };
+    for (const k of ['matrix', 'cells', 'fov_positions', 'transcripts']) if (have[k]) ev(c, words[k], join(...have[k]), mb(t.f(have[k][0]).get(have[k][1])));
+    // the reader takes one table of each kind: files of several slides in one folder cannot be told apart
+    const slides = Math.max(1, ...Object.values(roles).map((v) => v.length));
+    if (slides > 1) {
+      c._say = { found: `files from ${slides} CosMx slides in one folder.`, notFound: '', todo: 'Put each slide in its own folder, then choose one.' };
+      miss(c, `one slide per folder (${slides} slides are in this one)`, c._say.todo);
     }
     c.info = { fovs: Math.max(0, ...Object.values(kinds)), imageKinds: Object.keys(kinds) };
-    if (Object.keys(kinds).length) ev(c, 'FOV images', base || '.', Object.entries(kinds).sort().map(([k, n]) => `${k} (${n} FOVs)`).join(', '));
+    if (Object.keys(kinds).length) ev(c, 'images', base || '.', `${c.info.fovs} fields of view`);
     const pol = [...t.f(base).keys()].sort().find((n) => /[-_]polygons\.(parquet|csv\.gz|csv)$/i.test(n));
     if (hasCells && pol) ev(c, 'cell outlines', join(base, pol));
     else if (hasCells && 'labels' in kinds) ev(c, 'cell outlines', base || '.', 'traced from the CellLabels images');
     for (const r of t.below(base, 5)) if ([...Object.keys(CX_IMG), ...CX_OTHER].includes(nameOf(r).toLowerCase()) && r !== base) c._claimDirs.push(r);
-    if (!pictures) c.notes.push('no FOV images (Morphology2D / CellComposite ...): a grey transcript-density background is used');
-    else if (!placed) c.notes.push('FOV images but no *_fov_positions_file or *_metadata_file to place them: they are left out');
-    if (!hasCells) c.notes.push('no cells layer (needs *_exprMat_file AND *_metadata_file)');
-    if (!have.transcripts) c.notes.push('no *_tx_file: no molecules layer');
-    if (!(have.transcripts || hasCells || placed)) miss(c, '*_tx_file, or *_exprMat_file with *_metadata_file, or FOV images with *_fov_positions_file');
+    if (!pictures) lack(c, 'image');
+    else if (!placed) lack(c, 'image', { files: 'the fov_positions_file table', todo: ADD_IT });
+    if (!hasCells) lack(c, 'cells', { files: [...(have.matrix ? [] : ['the exprMat_file table']), ...(have.cells ? [] : ['the metadata_file table'])].join(' and ') });
+    if (!have.transcripts) lack(c, 'molecules');
+    if (!(have.transcripts || hasCells || placed)) miss(c, 'the CosMx tables (exprMat_file, metadata_file, tx_file)', folderTodo('cosmx'));
     c.args.src = base;
     out.push(c);
   });
   const loose = new Map();
   for (const [r, [k, nf]] of imgDirs) if (!usedImg.has(r)) { const p = parentOf(r); if (!loose.has(p)) loose.set(p, {}); loose.get(p)[k] = nf; }
   for (const [base, kinds] of [...loose].sort()) {
-    const c = cand('cosmx', 'images-only', 'CosMx FOV images without tables', base);
-    ev(c, 'FOV images', base || '.', Object.entries(kinds).sort().map(([k, n]) => `${k} (${n} FOVs)`).join(', '));
-    miss(c, 'the flat files (*_fov_positions_file or *_metadata_file place the FOV images; *_exprMat_file and *_tx_file give cells and molecules)');
+    const c = cand('cosmx', 'images-only', 'CosMx images without their tables', base);
+    ev(c, 'images', base || '.', `${Math.max(...Object.values(kinds))} fields of view`);
+    miss(c, 'the CosMx tables (exprMat_file, metadata_file, fov_positions_file, tx_file)', folderTodo('cosmx'));
     for (const r of t.below(base, 1)) if ([...Object.keys(CX_IMG), ...CX_OTHER].includes(nameOf(r).toLowerCase()) && r !== base) c._claimDirs.push(r);
     c.args.src = base;
     out.push(c);
@@ -621,7 +650,7 @@ function findStereoseq(cx) {
         if (!hits.length) return null;
         const best = Math.min(...hits.map((h) => h[0]));
         const top = hits.filter((h) => h[0] === best).sort((a, b) => depthOf(a[1]) - depthOf(b[1]) || lowerCmp(a[2], b[2]));
-        if (top.length > 1 && !(arg in cx.ov)) { choice(c, arg, `${top.length} files could be the ${what}; which one?`, top.map(([, rel, fn]) => ({ path: join(rel, fn), size: t.f(rel).get(fn) }))); return 'open'; }
+        if (top.length > 1 && !(arg in cx.ov)) { choice(c, arg, `${top.length} files could be the ${what}. Which one should be used?`, top.map(([, rel, fn]) => ({ path: join(rel, fn), size: t.f(rel).get(fn) }))); return 'open'; }
         return [top[0][1], top[0][2], hits.map((h) => h[2]).filter((fn) => fn !== top[0][2])];
       };
       const stainRank = (fn, st) => (ST_STAINS.includes(st.toLowerCase()) ? ST_STAINS.indexOf(st.toLowerCase()) : ST_STAINS.length);
@@ -634,7 +663,7 @@ function findStereoseq(cx) {
       const mask = pick('mask', (fn, st) => (st.toLowerCase() === stain ? 0 : 1), 'tissue_mask', 'tissue mask');
       for (const [r, rel, fn] of v) if (r === 'image' || r === 'mask') c._claimFiles.push(join(rel, fn));
       const got = { image, gef, gem, cellbin, tissue_mask: mask };
-      const words = { image: 'registered image', gef: 'bin layers', gem: 'bin layers (GEM text: slower than a GEF)', cellbin: 'cells layer', tissue_mask: 'tissue mask' };
+      const words = { image: 'registered image', gef: 'bins', gem: 'bins', cellbin: 'cells', tissue_mask: 'tissue outline' };
       for (const [k, val] of Object.entries(got)) {
         if (val && val !== 'open') {
           c.args[k] = join(val[0], val[1]);
@@ -644,13 +673,14 @@ function findStereoseq(cx) {
       }
       if (gef && v.some(([r]) => r === 'gem')) c.notes.push('the GEM file(s) are not needed: the GEF is read');
       const bins = !!(gef || gem), cells = !!cellbin;
-      if (!image && !cx.ov.image) miss(c, `the registered image ${sn}_HE_regist.tif (or ${sn}_ssDNA_regist.tif / ${sn}_DAPI_regist.tif): one pixel per DNB, not the raw microscope image`, 'image', 'add the registered image');
-      if (!(bins || cells) && !['gef', 'gem', 'cellbin'].some((k) => k in cx.ov)) miss(c, `a count file: ${sn}.tissue.gef / ${sn}.raw.gef, ${sn}.tissue.gem.gz or ${sn}.cellbin.gef`, 'gef', 'add a .gef, .gem or .cellbin.gef file');
-      if (!bins) c.notes.push('no .gef / .gem: no bin layers');
-      if (!cells) c.notes.push('no .cellbin.gef: no cells layer');
+      if (!image && !cx.ov.image) miss(c, `the registered image ${sn}_HE_regist.tif (or ${sn}_ssDNA_regist.tif)`, ADD_IT, { arg: 'image' });
+      const counted = bins || cells || ['gef', 'gem', 'cellbin'].some((k) => k in cx.ov);
+      if (!counted) miss(c, `a count file (${sn}.tissue.gef or ${sn}.cellbin.gef)`, ADD_IT, { arg: 'gef' });
+      else if (!bins) lack(c, 'bins', { files: `${sn}.tissue.gef` });
+      if (counted && !cells) lack(c, 'cells', { files: `${sn}.cellbin.gef` });
       const parts = [...(bins ? ['bins'] : []), ...(cells ? ['cells'] : [])];
       c.variant = parts.join('+') || 'image-only';
-      c.label = `Stereo-seq (${parts.join(', ') || 'image only'})`;
+      c.label = parts.length ? `Stereo-seq: ${parts.join(', ')}` : 'Stereo-seq';
       out.push(c);
     }
   }
@@ -696,7 +726,7 @@ async function geomxSheetRoles(cx, path) {
     }
     const b = await smallBytes(cx.tree, path, 4 << 20);
     if (!b) return new Set();
-    const lines = new TextDecoder('utf-8').decode(b).replace(/^﻿/, '').split(/\r\n|\r|\n/).slice(0, 400);
+    const lines = new TextDecoder('utf-8').decode(b).replace(/^\ufeff/, '').split(/\r\n|\r|\n/).slice(0, 400);
     const head = lines.slice(0, 60);
     const count = (ch) => head.reduce((a, ln) => a + ln.split(ch).length - 1, 0);
     const { parseCsv } = await import('../analysis/userclusters.js');
@@ -756,9 +786,9 @@ async function findGeomx(cx) {
       c.args.dcc = lca(zipDirs.slice().sort());
       ev(c, 'DCC count files', dccZips[0], `a zip of ${nDcc} .dcc files (read as it is)`);
     } else if (dccZips.length > 1 && !cx.ov.dcc) {
-      choice(c, 'dcc', `${dccZips.length} zips of .dcc files; which one?`,
+      choice(c, 'dcc', `${dccZips.length} zips of .dcc files are here. Which one should be used?`,
         dccZips.map((z) => ({ path: lca(zipDirs.filter((d) => zipOf(d) === z).sort()), size: 0, note: z })));
-    } else if (!cx.ov.dcc) miss(c, 'the *.dcc count files (a folder or a zip of them)', 'dcc', 'add the .dcc files');
+    } else if (!cx.ov.dcc) miss(c, FORMATS.geomx.layers.counts.files, ADD_THEM, { arg: 'dcc' });
     // probe kits: loose .pkc files, else zips of them (each zip is one file to the reader, as in detect.py)
     const pkAll = pkcFiles.filter(([r]) => under(r, top));
     const pkLoose = pkAll.filter(([r]) => !zipOf(r));
@@ -766,14 +796,14 @@ async function findGeomx(cx) {
     const membersOf = (z) => pkAll.filter(([r]) => zipOf(r) === z).map(([r, n]) => join(r, n));
     if (pkLoose.length) { c.args.pkc = pkLoose.map(([r, n]) => join(r, n)); ev(c, 'probe kit', lca([...new Set(pkLoose.map(([r]) => r))].sort()) || '.', pkLoose.map(([, n]) => n).join(', ')); }
     else if (pkZips.length) { c.args.pkc = pkZips; ev(c, 'probe kit', pkZips[0], 'a zip of .pkc files (read as it is)'); }
-    else if (!cx.ov.pkc) miss(c, 'the probe kit file(s) *.pkc of the panel(s) on the slide', 'pkc', 'add the .pkc file');
+    else if (!cx.ov.pkc) miss(c, FORMATS.geomx.layers.probes.files, ADD_IT, { arg: 'pkc' });
     if (c.args.pkc && !cx.ov.pkc && cx.peek && cx.tree) {     // two versions of one panel stop the reader
       const panels = new Map(), per = new Map();
       for (const path of c.args.pkc) {
         const list = [];
         for (const f of pkLoose.length ? [path] : membersOf(path)) {
           const b = await smallBytes(cx.tree, f, 4096);
-          const text = b ? new TextDecoder().decode(b).replace(/^﻿/, '') : '';
+          const text = b ? new TextDecoder().decode(b).replace(/^\ufeff/, '') : '';
           const n = /"Name"[ ]*:[ ]*"([^"]*)"/.exec(text), v = /"Version"[ ]*:[ ]*"?([^",}]+)/.exec(text);
           list.push([n ? n[1] : nameOf(f).replace(/\.[^.]*$/, ''), v ? v[1].trim() : '']);
         }
@@ -786,7 +816,7 @@ async function findGeomx(cx) {
       const clash = [...panels].filter(([, v]) => v.length > 1);
       if (clash.length) {
         const which = clash.map(([k, v]) => `'${k}' is in ` + v.map(([fn, ver]) => `${fn} (version ${ver || '?'})`).join(' and ')).join('; ');
-        choice(c, 'pkc', `the same panel is in more than one probe kit file (${which}); the GeoMx reader takes one version of each panel, so choose the file(s) to use`,
+        choice(c, 'pkc', `The same probe kit is here more than once (${which}). Which one should be used?`,
           c.args.pkc.map((path) => ({ path, size: 0, note: 'holds ' + per.get(path).map(([n, v]) => `${n} v${v || '?'}`).join(', ') })));
         delete c.args.pkc;
       }
@@ -809,14 +839,13 @@ async function findGeomx(cx) {
       ev(c, 'annotation sheet', lca([...new Set(use.map(([r]) => r))].sort()) || '.', use.map(([, n]) => n).join(', ') + (bases.length ? '' : ' (header not checked)'));
       if (joins.length > 1) c.notes.push(`${joins.length} sheets with ROI + segment columns but no Sample_ID were not added (add the one you want as an annotation sheet): ` + joins.slice(0, 4).map(([, n]) => n).join(', '));
     } else {
-      miss(c, "an annotation sheet with a Sample_ID column (*.xlsx, *.csv or the readout package's *_LabWorksheet.txt)" +
-        (joins.length ? `; ${joins.length} sheet(s) here have ROI + segment columns but no Sample_ID` : ''), 'annotation', 'add the annotation sheet');
+      miss(c, FORMATS.geomx.layers.sheet.files, ADD_IT, { arg: 'annotation' });
     }
     const sc = scans(top);
     if (sc.length && !cx.ov.image) { c.args.image = sc.map(([r, n]) => join(r, n)); ev(c, 'scan images', lca([...new Set(sc.map(([r]) => r))].sort()) || '.', sc.slice(0, 6).map(([, n]) => n).join(', ')); for (const [r, n] of sc) c._claimFiles.push(join(r, n)); }
-    else if (!sc.length) c.notes.push('no scan image (*.ome.tiff): the ROIs are drawn on a labelled grid, not at their real positions');
+    else if (!sc.length) lack(c, 'image');
     c.variant = sc.length ? 'scans' : 'grid';
-    c.label = 'GeoMx DSP (' + (sc.length ? `${sc.length} scan image(s)` : 'no scan image: ROIs on a grid') + ')';
+    c.label = sc.length ? `GeoMx: ${sc.length} scan image${sc.length > 1 ? 's' : ''}` : 'GeoMx';
     c._claimDirs.push(...dirs);
     out.push(c);
   }
@@ -828,8 +857,8 @@ const isMtxDir = (f) => !!(first(f, 'matrix.mtx', 'matrix.mtx.gz') && first(f, '
 
 function anndataChecks(c, cx, keys, libraries, where) {
   if (keys.includes('spatial')) ev(c, 'positions', `obsm of ${where}`, keys.join(', '));
-  else miss(c, `positions: no obsm['spatial'] (obsm holds: ${keys.join(', ') || 'nothing'})`, null, 'an AnnData without positions is single-cell data: choose "single-cell RNA-seq" (with a UMAP in obsm)');
-  if (libraries > 1 && !cx.ov.library) choice(c, 'library', `uns['spatial'] holds ${libraries} image libraries (sections); which one?`, Array.from({ length: libraries }, (_, i) => ({ path: String(i + 1), note: `library ${i + 1} of ${libraries}` })));
+  else miss(c, "the cell positions (obsm['spatial']) in this file", 'Ask whoever made it for a copy with them.');
+  if (libraries > 1 && !cx.ov.library) choice(c, 'library', `This file holds ${libraries} tissue sections. Which one should be used?`, Array.from({ length: libraries }, (_, i) => ({ path: String(i + 1), note: `section ${i + 1} of ${libraries}` })));
   else if (libraries === 1) ev(c, 'image library', `uns['spatial'] of ${where}`, '1 library');
 }
 
@@ -848,7 +877,7 @@ async function findRnaseq(cx, skipDir, skipFile, want = null) {
         ev(c, 'AnnData file', p, mb(f.get(n)));
         c.info = info || {};
         if (info === null) c.notes.push("the file was not opened: its positions (obsm['spatial']) are not checked");
-        else if (info.error) miss(c, `${n}: ${info.error}`);
+        else if (info.error) unreadable(c, n);
         else anndataChecks(c, cx, info.obsm, info.libraries || 0, n);
         c.args.src = p;
         out.push(c);
@@ -859,13 +888,16 @@ async function findRnaseq(cx, skipDir, skipFile, want = null) {
       ev(c, 'AnnData file', p, mb(f.get(n)));
       c.info = info || {};
       if (info === null) c.notes.push('the file was not opened: its UMAP (obsm) is not checked');
-      else if (info.error) miss(c, `${n}: ${info.error}`);
+      else if (info.error) unreadable(c, n);
       else {
         const keys = info.obsm;
         const alt = cx.ov.embedding ? null : pickEmbedding(keys, emb);
         if ([emb, emb.toUpperCase(), 'X_UMAP', 'umap', 'UMAP'].some((k) => keys.includes(k))) ev(c, 'UMAP', `obsm of ${n}`, keys.join(', '));
         else if (alt) ev(c, 'map of the cells', `obsm['${alt}'] of ${n}: there is no X_umap, so SODA shows this as the UMAP`, keys.join(', '));
-        else miss(c, `a map of the cells (a UMAP or t-SNE) in the file: its obsm holds ${keys.join(', ') || 'nothing'}`, 'embedding', 'save a UMAP into the file first (scanpy: sc.pp.neighbors(adata); sc.tl.umap(adata))');
+        else {
+          c._say = { found: `${n} (an .h5ad file).`, notFound: 'a UMAP in it.', todo: 'Ask whoever made it for a copy with one.' };
+          miss(c, c._say.notFound, c._say.todo, { arg: 'embedding' });
+        }
       }
       c.args.h5ad = p;
       out.push(c);
@@ -882,7 +914,7 @@ async function findRnaseq(cx, skipDir, skipFile, want = null) {
     let use = null;
     if (dirs.length === 1) use = dirs[0];
     else if (names.has('filtered_feature_bc_matrix')) { use = names.get('filtered_feature_bc_matrix'); c.notes.push('the filtered matrix is used; not used: ' + dirs.filter((r) => r !== use).map(nameOf).join(', ')); }
-    else if (!cx.ov.mtx) choice(c, 'mtx', `${dirs.length} matrix folders are here; which one?`, dirs.map((r) => ({ path: r, size: [...t.f(r).values()].reduce((a, b) => a + b, 0) })));
+    else if (!cx.ov.mtx) choice(c, 'mtx', `${dirs.length} matrix folders are here. Which one should be used?`, dirs.map((r) => ({ path: r, size: [...t.f(r).values()].reduce((a, b) => a + b, 0) })));
     if (use !== null) { c.args.mtx = use; ev(c, '10x matrix', use ? use + '/' : '.', 'matrix.mtx, features.tsv, barcodes.tsv'); }
     const beside = own ? new Map() : t.f(par);
     let umap = null;
@@ -894,7 +926,7 @@ async function findRnaseq(cx, skipDir, skipFile, want = null) {
     }
     if (umap === null && beside.has('umap.csv')) umap = join(par, 'umap.csv');
     if (umap) { c.args.umap = umap; ev(c, 'UMAP', umap); }
-    else if (!cx.ov.umap) miss(c, 'the UMAP: analysis/umap/gene_expression_2_components/projection.csv or a umap.csv (barcode,UMAP1,UMAP2) next to the matrix folder', 'umap', 'add the UMAP CSV');
+    else if (!cx.ov.umap) miss(c, 'a UMAP file (umap.csv next to the matrix folder, or analysis/umap/.../projection.csv)', ADD_IT, { arg: 'umap', into: par });
     const obs = [];
     if (!own && t.f(join(par, 'analysis', 'clustering', 'gene_expression_graphclust')).has('clusters.csv')) obs.push(join(par, 'analysis', 'clustering', 'gene_expression_graphclust', 'clusters.csv'));
     for (const n of [...beside.keys()].sort()) {
@@ -924,8 +956,7 @@ async function findImages(cx, skipDir, skipFile, want = null) {
       const c = cand('tiff', variant, words, join(rel, n), true);
       c.info = info || {};
       ev(c, 'image file', join(rel, n), mb(f.get(n)));
-      if (info && info.error) miss(c, `${n} is not a TIFF that can be opened (${info.message || info.error})`);
-      if (variant === 'single-channel') c.notes.push('one grey channel: if it is one marker of several, give the folder of marker files (one TIFF per marker) instead');
+      if (info && info.error) unreadable(c, n);
       c.args.src = join(rel, n);
       return c;
     };
@@ -934,47 +965,34 @@ async function findImages(cx, skipDir, skipFile, want = null) {
     const rest = tifs.filter((n) => !scans.includes(n));
     for (const n of scans) out.push(await one(n));
     const akoyaCand = () => {
-      const ak = cand('akoya', 'per-marker', `one TIFF per marker (${rest.length} files)`, rel);
+      const ak = cand('akoya', 'per-marker', `${FORMATS.akoya.name}: ${rest.length} files`, rel);
       ak.args.src = rel;
-      ev(ak, 'marker files', rel ? rel + '/' : '.', `${rest.length} TIFF file(s): ${rest.slice(0, 4).join(', ')}${rest.length > 4 ? ' ...' : ''}`);
+      ev(ak, 'marker files', rel ? rel + '/' : '.', `${rest.length} TIFF files: ${rest.slice(0, 4).join(', ')}${rest.length > 4 ? ' ...' : ''}`);
       return ak;
     };
-    if (want === 'akoya') {
-      const ak = akoyaCand();
+    const oneSize = async (ak, names) => {
       const sizes = new Set();
-      for (const n of rest.slice(0, 6)) { const i = await cx.tiffOk(join(rel, n)); if (i) sizes.add(`${i.width} x ${i.height}`); }
-      if (sizes.size > 1) miss(ak, `marker files of one size: ${[...sizes].join(' and ')} px were found, and the per-marker reader needs every file to be the same width and height`);
-      out.push(ak);
-      continue;
-    }
+      for (const n of names) { const i = await cx.tiffOk(join(rel, n)); if (i) sizes.add(`${i.width} x ${i.height}`); }
+      if (sizes.size > 1) miss(ak, `marker images of one size (here: ${[...sizes].join(' and ')} px)`, 'Put only images of one size in the folder, then choose it again.');
+    };
+    if (want === 'akoya') { const ak = akoyaCand(); await oneSize(ak, rest.slice(0, 6)); out.push(ak); continue; }
     if (rest.length === 1) out.push(await one(rest[0]));
     if (rest.length < 2) continue;
     const indexed = rest.filter((n) => /^\d+[_ ]/.test(n)).length;
     const grey = rest.filter((n) => /_(gray|grey)\.tiff?$/i.test(n)).length;
-    const ak = akoyaCand();
-    const probe = rest.length > 2 ? [rest[0], rest[rest.length - 1]] : rest;
     if (Math.max(indexed, grey) >= 0.8 * rest.length) {
-      const sizes = new Set();
-      for (const n of probe) { const i = await cx.tiffOk(join(rel, n)); if (i) sizes.add(`${i.width} x ${i.height}`); }
-      if (sizes.size > 1) miss(ak, `marker files of one size: ${[...sizes].join(' and ')} px were found, and the per-marker reader needs every file to be the same width and height`);
-      ak.notes.push('these files rarely store a pixel size: fill in the pixel size (µm per pixel) for the scale bar and the protein squares');
+      const ak = akoyaCand();
+      await oneSize(ak, rest.length > 2 ? [rest[0], rest[rest.length - 1]] : rest);
       out.push(ak);
       continue;
     }
+    // grey images of one size: one marker per file; anything else: each file is its own image (pick one)
     const infos = [];
     for (const n of rest.slice(0, 4)) infos.push(await cx.tiffOk(join(rel, n)));
     const known = infos.filter(Boolean);
     const same = new Set(known.map((i) => `${i.width}x${i.height}`)).size === 1;
-    if (known.length && known.length === infos.length && same && known.every((i) => i.channels === 1 && !i.rgb)) {
-      ak.notes.push('the names do not follow NN_Marker_..._gray.tif, so this was not assumed');
-      out.push(ak);
-      const alt = cand('tiff', 'single-channel', `${rest.length} separate one-channel images`, rel);
-      ev(alt, 'image files', rel ? rel + '/' : '.', `${rest.length} grey TIFF files of ${known[0].width} x ${known[0].height} px`);
-      choice(alt, 'src', 'each file would be its own dataset: give one file', rest.slice(0, 20).map((n) => ({ path: join(rel, n), size: f.get(n) })));
-      out.push(alt);
-    } else {
-      for (const n of rest.slice(0, 40)) out.push(await one(n));
-    }
+    if (known.length && known.length === infos.length && same && known.every((i) => i.channels === 1 && !i.rgb)) out.push(akoyaCand());
+    else for (const n of rest.slice(0, 40)) out.push(await one(n));
   }
   return out;
 }
@@ -1015,8 +1033,11 @@ async function findStdformats(cx, skipDir, want = null) {
     c.args.src = rel;
     ev(c, `zarr v${ver} store`, rel || '.', Object.keys(a).slice(0, 6).join(', ') || 'no attributes');
     if (kind === 'omezarr') {
-      if ('plate' in a || 'well' in a) miss(c, 'an HCS plate / well: SODA reads one image', null, 'give one field\'s image folder (<well>/<field>)');
-      else if ('image-label' in a) miss(c, 'a label image (segmentation mask), not an image');
+      if ('plate' in a || 'well' in a) miss(c, 'one image (this is a whole plate of wells)', "Choose one field's folder inside it (well, then field).");
+      else if ('image-label' in a) {
+        c._say = { found: `${nameOf(rel) || 'this folder'}, but it is a label image (a mask), not a picture.`, notFound: '', todo: 'Choose the image itself.' };
+        miss(c, 'the image itself', c._say.todo);
+      }
       else if ('multiscales' in a) { const ms = (a.multiscales || [{}])[0] || {}; ev(c, 'multiscales', rel || '.', `NGFF ${ms.version || a.version || '?'}, ${(ms.datasets || []).length} level(s)`); }
       else ev(c, 'bioformats2raw layout', rel || '.', 'series 0 is read');
     } else if (kind === 'anndata') {
@@ -1028,7 +1049,7 @@ async function findStdformats(cx, skipDir, want = null) {
       if (subs.has('table') && !el.tables) el.tables = ['table'];
       ev(c, 'elements', rel || '.', Object.entries(el).map(([k, v]) => `${v.length} ${k}`).join(', ') || 'none');
       c.info = { elements: el };
-      if (!(el.tables || []).length) miss(c, 'a table (tables/): SODA needs a table of counts annotating shapes', null, (el.images || []).length ? 'an image on its own: choose "OME-Zarr image" for its images/ element' : '');
+      if (!(el.tables || []).length) miss(c, 'a table of counts (the tables folder) in this SpatialData folder', 'Ask whoever made it for a copy with one.');
       else if (el.tables.length > 1 && !cx.ov.table) c.notes.push(`${el.tables.length} tables: each one that annotates shapes becomes a layer (the "table" option picks one)`);
     }
     out.push(c);
@@ -1048,25 +1069,57 @@ function finish(c, ov) {
   if (c.kind === 'stereoseq' && c.args.gef && c.args.gem && ov.gem && !ov.gef) delete c.args.gef;
   c.args = Object.fromEntries(KIND_ARGS[c.kind].filter((k) => k in c.args).map((k) => [k, c.args[k]]));
   c.status = c.missing.length ? 'incomplete' : 'complete';
+  if (c._say && !c.missing.length) delete c._say;     // what it said is fixed (a file given by you)
   return c;
 }
 const pub = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => !k.startsWith('_')));
 
-function unit(cands, extras) {
+// ------------------------------------------------------------------------- what people are told
+// Every message is built here: "Found: ... / Not found: ... / Do this: ..." (one action) and "Not used: ...".
+const CHOOSE = 'Choose the folder your instrument or Space Ranger made, for example the Xenium output folder.';
+const joinAnd = (a) => (a.length < 2 ? (a[0] || '') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+const listNames = (a, max = 3) => (a.length <= max ? joinAnd(a) : `${a.slice(0, max).join(', ')} and ${a.length - max} more`);
+const dot = (s) => (s && !/[.?!]$/.test(s) ? s + '.' : s);
+const inFolder = (root) => (root ? ` in '${nameOf(root)}'` : '');
+const shortName = (c) => (c._file ? nameOf(c.root) : `${formatName(c.kind, c.variant)}${inFolder(c.root)}`);
+/** One message as one line (rep.message, logs). */
+export const sayLine = (s) => [s.found && `Found: ${s.found}`, s.notFound && `Not found: ${s.notFound}`, s.todo && `Do this: ${s.todo}`,
+  s.unused && `Not used: ${s.unused}`].filter(Boolean).join(' ');
+
+function sayFor(c) {
+  const unused = c._extras.length ? `${listNames(c._extras.map(nameOf))}. You can prepare ${c._extras.length > 1 ? 'each' : 'it'} on its own afterwards.` : '';
+  if (c._say) return { ...c._say, unused };
+  const found = dot(`${c.label}${inFolder(c.root)}`);
+  const items = (list) => joinAnd(list.flatMap((x) => x.what.split(' and ')));
+  if (c.missing.length) return { found, notFound: dot(items(c.missing)), todo: c.missing[0].todo, unused };
+  const notFound = c.lacks.length ? `${items(c.lacks)}, so there will be no ${joinAnd(c.lacks.map((l) => l.layer))}.` : '';
+  if (c.choices.length) return { found, notFound, todo: `${c.choices[0].why} Pick one below.`, unused };
+  if (c.lacks.length) {
+    // one action: choosing the whole folder fixes the most; "Add more files..." cannot add a folder
+    let todo = (c.lacks.find((l) => l.todo.startsWith("Click 'Choose a folder")) || c.lacks[0]).todo;
+    if (todo === ADD_IT && c.lacks.flatMap((l) => l.what.split(' and ')).length > 1) todo = ADD_THEM;
+    // a layer the format usually has is optional: the dataset still works without it
+    return { found, notFound, todo: `${todo} Or click Start to go on without ${c.lacks.length > 1 ? 'them' : 'it'}.`, unused };
+  }
+  return { found, notFound: '', todo: 'Check the dataset name, then click Start.', unused };
+}
+
+function unit(cands) {
   const plat = cands.filter((c) => PLATFORM_KINDS.includes(c.kind));
   const main = plat.length ? plat : cands;
   const kinds = [...new Set(main.map((c) => c.kind))].sort();
-  const rep = { root: main[0].root, kind: null, variant: null, label: null, candidates: [...main, ...cands.filter((c) => !main.includes(c))].map(pub), extras, suggestions: [] };
-  if (kinds.length > 1) return { ...rep, verdict: 'ambiguous', reason: 'two-kinds', message: `files of more than one kind are here (${kinds.map((k) => KIND_WORDS[k]).join(', ')}): say which one to prepare` };
-  if (main.length > 1) return { ...rep, verdict: 'ambiguous', reason: 'several-in-one-folder', kind: kinds[0], message: `${main.length} ${KIND_WORDS[kinds[0]]} datasets share this folder: choose one` };
-  const c = main[0];
-  Object.assign(rep, { kind: c.kind, variant: c.variant, label: c.label });
-  if (c.missing.length) {
-    rep.suggestions = c.missing.map((m) => m.fix).filter(Boolean);
-    return { ...rep, verdict: 'incomplete', reason: 'missing-files', message: `this looks like ${c.label}, but something it needs is missing: ` + c.missing.map((m) => m.what).join('; ') };
+  for (const c of cands) c.say = sayFor(c);
+  const rep = { root: main[0].root, kind: null, variant: null, label: null, candidates: [...main, ...cands.filter((c) => !main.includes(c))].map(pub), suggestions: [] };
+  if (main.length > 1) {
+    const say = { found: `${main.length} datasets in one folder: ${listNames(main.map(shortName))}.`, notFound: '', todo: 'Pick one below.' };
+    return { ...rep, verdict: 'ambiguous', reason: kinds.length > 1 ? 'two-kinds' : 'several-in-one-folder', kind: kinds.length > 1 ? null : kinds[0], say, message: sayLine(say) };
   }
-  if (c.choices.length) return { ...rep, verdict: 'ambiguous', reason: 'open-choice', message: `this is ${c.label}, but a choice is open: ` + c.choices.map((ch) => ch.why).join('; ') };
-  return { ...rep, verdict: 'certain', reason: 'one-kind', message: `this is ${c.label}` };
+  const c = main[0];
+  Object.assign(rep, { kind: c.kind, variant: c.variant, label: c.label, say: c.say, message: sayLine(c.say) });
+  if (c.missing.length) return { ...rep, verdict: 'incomplete', reason: 'missing-files', suggestions: [c.missing[0].todo] };
+  if (c.choices.length) return { ...rep, verdict: 'ambiguous', reason: 'open-choice' };
+  if (c.lacks.length) return { ...rep, verdict: 'partial', reason: 'missing-layers', suggestions: [c.lacks[0].todo] };
+  return { ...rep, verdict: 'certain', reason: 'one-kind' };
 }
 
 /**
@@ -1078,11 +1131,32 @@ export async function detect(tree, opts = {}) {
   const ov = { ...(opts.overrides || {}) };
   let want = null;
   if (opts.kind) { want = normKind(opts.kind); if (!want) throw new Error(`unknown kind ${JSON.stringify(opts.kind)}: one of ${KINDS.join(', ')}`); }
+  const renamed = opts.rename === false ? [] : canonicalizeTree(tree);
   const L = await listTree(tree, { log: opts.log });
-  const rep = { verdict: 'unknown', reason: '', message: '', kind: null, variant: null, label: null, candidates: [], datasets: [], extras: [], suggestions: [],
-    forcedKind: want, scan: { files: L.nFiles, folders: L.files.size, seconds: 0 } };
-  const done = (o) => { Object.assign(rep, o); rep.scan.seconds = (Date.now() - t0) / 1000; return rep; };
-  if (!L.nFiles) return done({ reason: 'empty', message: 'nothing was given (no files)' });
+  const rep = { verdict: 'unknown', reason: '', message: '', say: null, kind: null, variant: null, label: null, candidates: [], datasets: [], suggestions: [],
+    renamed, forcedKind: want, scan: { files: L.nFiles, folders: L.files.size, seconds: 0 } };
+  const done = (o) => {
+    Object.assign(rep, o);
+    if (rep.say && !rep.message) rep.message = sayLine(rep.say);
+    rep.scan.seconds = (Date.now() - t0) / 1000;
+    return rep;
+  };
+  if (!L.nFiles) return done({ reason: 'empty', say: { found: 'no files (the folder is empty).', notFound: '', todo: CHOOSE } });
+  // the folder chosen (below single folders / one archive): one from inside an output, chosen on its own?
+  let chosen = '';
+  for (;;) {
+    const ds = [...L.d(chosen)], fs = [...L.f(chosen).keys()];
+    if (ds.length === 1 && (fs.length === 0 || (fs.length === 1 && fs[0] === ds[0]))) chosen = join(chosen, ds[0]); else break;
+  }
+  const low = chosen && !want ? innerFolder(L, chosen, nameOf(chosen)) : null;
+  if (low) {
+    const fmt = low.hd ? 'Visium HD' : formatName(low.kind);
+    const c = cand(low.kind, '', `the '${nameOf(chosen)}' folder`, chosen);
+    tooLow(c, fmt, nameOf(chosen), low.up);
+    finish(c, {});
+    c.say = sayFor(c);
+    return done({ verdict: 'incomplete', reason: 'folder-too-low', kind: low.kind, say: c.say, candidates: [pub(c)], suggestions: [c.say.todo] });
+  }
   const cx = new Ctx(tree, L, ov, opts);
   let cands = [];
   const finders = { visium: findVisium, xenium: findXenium, cosmx: findCosmx, merscope: findMerscope, stereoseq: findStereoseq, geomx: findGeomx };
@@ -1091,6 +1165,15 @@ export async function detect(tree, opts = {}) {
     cands.push(...await fn(cx));
   }
   for (const c of cands) finish(c, ov);
+  // single files chosen (no folders), from an output that has folders: say to choose the whole folder
+  if (!want && [...L.d('')].every((d) => L.archives.includes(d))) {
+    for (const c of cands) {
+      const F = FORMATS[c.kind];
+      if (c.root !== '' || !F.folders || F.folders.some((n) => subdir(L, '', n))) continue;
+      c._say = { found: `single files from a ${formatName(c.kind, c.variant)} output.`, notFound: `its folders (${joinAnd(F.folders)}).`,
+        todo: "Click 'Choose a folder...' and pick the whole output folder." };
+    }
+  }
   const completeRoots = cands.filter((c) => c.status === 'complete').map((c) => c.root);
   const claimDirs = cands.flatMap((c) => c._claimDirs);
   const claimFiles = new Set(cands.filter((c) => c.status === 'complete').flatMap((c) => c._claimFiles));
@@ -1112,30 +1195,41 @@ export async function detect(tree, opts = {}) {
     if (!units.has(k)) units.set(k, []);
     units.get(k).push(c);
   }
-  const notes = [];
-  const datasets = [...units].sort((a, b) => depthOf(a[0]) - depthOf(b[0]) || lowerCmp(a[0], b[0])).map(([root, cs]) => ({ ...unit(cs, []), path: root }));
+  // images and .h5ad files inside a complete output that it does not use: "Not used: ..."
+  const knownNames = new Set(Object.values(FORMATS).flatMap((F) => (F.names || []).map((n) => n.toLowerCase())));
+  const allClaimed = new Set(cands.flatMap((c) => c._claimFiles));
+  for (const c of cands) {
+    if (c.status !== 'complete' || c._file) continue;
+    for (const rel of L.below(c.root)) {
+      if (claimDirs.some((d) => under(rel, d)) || (rel !== c.root && cands.some((o) => o !== c && o.root !== c.root && under(rel, o.root) && depthOf(o.root) > depthOf(c.root)))) continue;
+      for (const n of L.f(rel).keys()) {
+        const p = join(rel, n);
+        if (/\.(tiff?|btf|qptiff|h5ad)$/i.test(n) && !allClaimed.has(p) && !knownNames.has(norm(n)) && !c._extras.includes(p)) c._extras.push(p);
+      }
+    }
+  }
+  const datasets = [...units].sort((a, b) => depthOf(a[0]) - depthOf(b[0]) || lowerCmp(a[0], b[0])).map(([root, cs]) => ({ ...unit(cs), path: root }));
   rep.datasets = datasets;
-  rep.extras = notes;
   if (!datasets.length) {
-    if (want) return done({ verdict: 'incomplete', reason: 'kind-not-found', message: `no ${KIND_WORDS[want]} was found here. It needs: ${NEEDS[want]}`, kind: want });
-    const exts = new Map();
-    for (const f of L.files.values()) for (const n of f.keys()) { const m = /(\.[^./]+){1,2}$/.exec(n); const e = m ? m[0].toLowerCase() : '(no extension)'; exts.set(e, (exts.get(e) || 0) + 1); }
-    const top = [...exts].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([e, n]) => `${n} ${e}`).join(', ');
-    return done({ reason: 'nothing-recognised', message: `${L.single ? 'this file is not' : 'nothing here is'} recognised as a dataset that can be prepared${top ? ` (files here: ${top})` : ''}. If you know what it is, choose the kind yourself` });
+    if (want) return done({ verdict: 'incomplete', reason: 'kind-not-found', kind: want, say: { found: `no ${KIND_WORDS[want]} data here.`, notFound: '', todo: CHOOSE } });
+    if (L.broken.length) {
+      return done({ reason: 'damaged', say: { found: `${listNames(L.broken.map(nameOf))}, but it is damaged or incomplete.`, notFound: '', todo: 'Download or copy it again.' } });
+    }
+    return done({ reason: 'nothing-recognised', say: { found: `${L.nFiles} file${L.nFiles > 1 ? 's' : ''}, but no spatial data in ${L.nFiles > 1 ? 'them' : 'it'}.`, notFound: '', todo: CHOOSE } });
   }
   if (datasets.length === 1) {
     const d = datasets[0];
-    for (const k of ['verdict', 'reason', 'message', 'kind', 'variant', 'label', 'candidates', 'suggestions']) rep[k] = d[k];
+    for (const k of ['verdict', 'reason', 'say', 'message', 'kind', 'variant', 'label', 'candidates', 'suggestions']) rep[k] = d[k];
     return done({});
   }
-  const kinds = [...new Set(datasets.map((d) => d.kind).filter(Boolean))].sort();
-  return done({ verdict: 'ambiguous', reason: 'several-datasets', message: `what you gave holds ${datasets.length} datasets${kinds.length ? ` (${kinds.join(', ')})` : ''}: choose one`,
+  const names = datasets.map((d) => `${d.kind ? formatName(d.kind, d.variant) : 'files'} in '${nameOf(d.path) || 'the top folder'}'`);
+  return done({ verdict: 'ambiguous', reason: 'several-datasets', say: { found: `${datasets.length} datasets: ${listNames(names, 4)}.`, notFound: '', todo: 'Pick one below.' },
     candidates: datasets.flatMap((d) => d.candidates) });
 }
 
 /** The candidate to run: the certain one, or the one the user picked (index into rep.candidates). */
 export function chosenCandidate(rep, index = null) {
   if (index != null) return rep.candidates[index] || null;
-  if (rep.verdict === 'certain') return rep.candidates[0];
+  if (rep.verdict === 'certain' || rep.verdict === 'partial') return rep.candidates[0];
   return null;
 }

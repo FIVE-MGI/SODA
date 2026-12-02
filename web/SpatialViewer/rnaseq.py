@@ -19,8 +19,7 @@ Output  <dest>/<id>/   (upload like the image datasets)
 Values: if the matrix holds integer counts they are normalised to log1p(counts per 10k);
 otherwise they are exported as provided (already normalised).
 
-HIPAA: every sample ID in column names, category values and the label is replaced
-through deid.py (the private key file) before writing, and cell barcodes are never exported.
+Column names, category values and the label are written as given; cell barcodes are never exported.
 """
 from __future__ import annotations
 
@@ -35,7 +34,6 @@ import h5py
 import numpy as np
 from scipy import sparse
 
-import deid
 import genepack
 
 MAX_CATEGORIES = 200          # columns with more distinct values (barcodes, ids) are not exported
@@ -181,14 +179,13 @@ def read_10x(folder: Path, umap_csv: Path, obs_csvs: list[Path]):
 
 # ---------------------------------------------------------------------------------------
 def write_obs(out: Path, obs: dict, ds_id: str, colors: dict | None = None, log=print) -> list:
-    """Color-by columns, de-identified. Sample-identity columns are replaced value-for-value
-    by numbers from the private key; every other text value goes through the ID pattern.
+    """Color-by columns, names and values as given.
     `colors` = {column: {original_value: "#rrggbb"}} (from uns/<col>_colors) keeps the
     analyst's palette."""
     (out / "obs").mkdir(parents=True, exist_ok=True)
     obs_meta = []
     for i, (name, values) in enumerate(obs.items()):
-        safe_name = deid.anonymize(str(name), form="text", context=f"obs column {ds_id}")
+        col_name = str(name)
         v = np.asarray(values)
         if v.dtype.kind in "fiu":
             vals = v.astype(np.float32)
@@ -199,33 +196,25 @@ def write_obs(out: Path, obs: dict, ds_id: str, colors: dict | None = None, log=
                 fn = f"{i:02d}.bin"
                 (out / "obs" / fn).write_bytes(np.ascontiguousarray(vals, dtype="<f4").tobytes())
                 finite = vals[np.isfinite(vals)]
-                obs_meta.append({"name": safe_name, "type": "numeric", "file": fn,
+                obs_meta.append({"name": col_name, "type": "numeric", "file": fn,
                                  "min": float(np.percentile(finite, 1)) if finite.size else 0.0,
                                  "max": float(np.percentile(finite, 99)) if finite.size else 1.0})
                 continue
         raw_cats, raw_codes = np.unique(np.array([_s(x) for x in v], dtype=object), return_inverse=True)
         if len(raw_cats) > MAX_CATEGORIES or len(raw_cats) < 2:
             continue
-        if deid.is_sample_column(name, raw_cats):
-            anon = [deid.sample_value(c, context=f"sample column '{name}' {ds_id}") for c in raw_cats]
-            log(f"[deid] column '{safe_name}': {len(raw_cats)} sample values replaced by numbers")
-        else:
-            anon = [deid.anonymize(c, form="value", context=f"obs {name} {ds_id}") for c in raw_cats]
-        cats = sorted(set(anon), key=lambda c: (not c.lstrip("-").isdigit(), int(c) if c.lstrip("-").isdigit() else 0, c))
+        labs = [str(c) for c in raw_cats]
+        cats = sorted(labs, key=lambda c: (not c.lstrip("-").isdigit(), int(c) if c.lstrip("-").isdigit() else 0, c))
         pos = {c: k for k, c in enumerate(cats)}
-        remap = np.array([pos[a] for a in anon], dtype=np.uint16)
+        remap = np.array([pos[a] for a in labs], dtype=np.uint16)
         codes = remap[raw_codes]
         fn = f"{i:02d}.bin"
         (out / "obs" / fn).write_bytes(np.ascontiguousarray(codes, dtype="<u2").tobytes())
-        meta = {"name": safe_name, "type": "category", "file": fn, "categories": cats,
+        meta = {"name": col_name, "type": "category", "file": fn, "categories": cats,
                 "counts": [int(c) for c in np.bincount(codes, minlength=len(cats))]}
         pal = (colors or {}).get(name)
-        if pal:
-            first = {}
-            for rc, a in zip(raw_cats, anon):
-                first.setdefault(a, pal.get(rc))
-            if all(first.get(c) for c in cats):
-                meta["colors"] = [first[c] for c in cats]
+        if pal and all(pal.get(c) for c in cats):
+            meta["colors"] = [pal[c] for c in cats]
         obs_meta.append(meta)
     log(f"[rnaseq] {len(obs_meta)} color-by column(s): {[o['name'] for o in obs_meta]}")
     return obs_meta
@@ -233,8 +222,6 @@ def write_obs(out: Path, obs: dict, ds_id: str, colors: dict | None = None, log=
 
 def export_rnaseq(X, genes, emb, obs, dest: Path, ds_id: str, label: str, log=print) -> Path:
     t0 = time.time()
-    ds_id = deid.anonymize(ds_id, form="slug", context=f"rnaseq id")
-    label = deid.anonymize(label, form="text", context=f"rnaseq label {ds_id}")
     out = Path(dest) / ds_id
     out.mkdir(parents=True, exist_ok=True)
     (out / "obs").mkdir(exist_ok=True)
@@ -330,8 +317,6 @@ def export_h5ad_streaming(path: Path, dest: Path, ds_id: str, label: str, embedd
     if emb is None:
         raise SystemExit(f"no {embedding} in obsm")
 
-    ds_id = deid.anonymize(ds_id, form="slug", context="rnaseq id")
-    label = deid.anonymize(label, form="text", context=f"rnaseq label {ds_id}")
     out = Path(dest) / ds_id
     out.mkdir(parents=True, exist_ok=True)
     pw, where, pack = None, {}, None

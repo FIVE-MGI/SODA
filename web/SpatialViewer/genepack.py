@@ -21,18 +21,13 @@ an RNA-seq set):
 
 <hash> is a hash of every name and payload of the group, so a listing can never point into
 shards of another export run; the shard sizes in the manifest are checked by the viewer too.
-
-    python genepack.py check  <export>/<id> ...                 index vs shards, every byte accounted for
-    python genepack.py repack <export>/<id> ... [--delete-loose] [--shard-mb 64]
-                       turn an existing export's gene files into packs (no cache needed), verify
-                       every gene against its file, then (only with --delete-loose) delete the files
+check_dataset() checks an export's packs against its listings (the export runs it).
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
-import sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -298,116 +293,3 @@ def check_dataset(ds_dir: Path, verify_hash: bool = False) -> list[str]:
     for g in groups(m):
         probs += [f"{Path(ds_dir).name}: {p}" for p in check_group(ds_dir, g, verify_hash=verify_hash)]
     return probs
-
-
-# ---- repack: an existing loose export -> packs ------------------------------------------------
-UNITS = {"expr": 12, "molecules": 4, "rnaseq": None}
-
-
-def repack(ds_dir: Path, shard_mb: float = SHARD_MB, delete_loose: bool = False, log=print) -> dict:
-    """Pack the loose gene files of an existing export in place: packs and the new listings and
-    manifest are written, every gene is read back from its pack and compared with its file, and
-    only then (with delete_loose) are the files deleted. Already packed groups are left alone.
-    Returns {group: (genes, shards)}."""
-    ds_dir = Path(ds_dir)
-    mp = ds_dir / "manifest.json"
-    m = json.loads(mp.read_text(encoding="utf-8"))
-    done = {}
-    new_packs = {}
-    for g in groups(m):
-        if g["pack"]:
-            log(f"[genepack] {ds_dir.name} {g['what']}: already packed")
-            continue
-        d = _gdir(ds_dir, g)
-        if not (d / "gene").is_dir():
-            continue
-        lp = d / g["listing"]
-        obj = json.loads(lp.read_text(encoding="utf-8").replace(":NaN", ":null").replace(":Infinity", ":null"))
-        entries = obj[g["key"]] if g["key"] else obj
-        w = PackWriter(d, shard_mb=shard_mb, unit=UNITS[g["kind"]], log=log)
-        index = {}
-        try:
-            for e in entries:
-                f = d / "gene" / f"{encode(e['n'])}.bin"
-                if f.exists() and f.stat().st_size and e["n"] not in index:
-                    index[e["n"]] = w.add(e["n"], f.read_bytes())
-        except BaseException:
-            w.abort()
-            raise
-        pack = w.finish()
-        if not pack:
-            continue
-        g2 = {**g, "pack": pack}
-        new_entries = with_index(entries, index)
-        bad = [e["n"] for e in new_entries if "s" in e and
-               gene_bytes(ds_dir, g2, e) != (d / "gene" / f"{encode(e['n'])}.bin").read_bytes()]
-        if bad:
-            raise SystemExit(f"[genepack] {ds_dir.name} {g['what']}: {len(bad)} gene(s) differ after packing "
-                             f"({bad[:5]}); nothing changed in the listing or manifest")
-        if g["key"]:
-            obj[g["key"]] = new_entries
-            atomic_json(lp, obj, allow_nan=False)
-        else:
-            atomic_json(lp, new_entries, allow_nan=False)
-        new_packs[(g["kind"], g["dir"])] = pack
-        done[g["what"]] = (pack["genes"], len(pack["shards"]))
-        log(f"[genepack] {ds_dir.name} {g['what']}: {pack['genes']:,} genes -> {len(pack['shards'])} shard(s), "
-            f"{pack['bytes'] / 1e6:.1f} MB, every gene verified against its file")
-    if new_packs:
-        if m.get("kind") == "rnaseq" and ("rnaseq", "") in new_packs:
-            m["genePack"] = new_packs[("rnaseq", "")]
-        for L in m.get("expr", []) or []:
-            if ("expr", f"expr/{L['key']}") in new_packs:
-                L["genePack"] = new_packs[("expr", f"expr/{L['key']}")]
-        mo = m.get("molecules")
-        if mo and ("molecules", mo.get("dir", "molecules")) in new_packs:
-            mo["genePack"] = new_packs[("molecules", mo.get("dir", "molecules"))]
-        tmp = mp.with_name("manifest.json.part")
-        tmp.write_text(json.dumps(m, indent=1), encoding="utf-8")
-        os.replace(tmp, mp)
-        probs = check_dataset(ds_dir, verify_hash=True)
-        if probs:
-            raise SystemExit("[genepack] check failed after repack:\n  " + "\n  ".join(probs))
-        if delete_loose:
-            for kind, gd in new_packs:
-                gdir = ds_dir / gd if gd else ds_dir
-                n = 0
-                for f in (gdir / "gene").glob("*.bin"):
-                    f.unlink()
-                    n += 1
-                try:
-                    (gdir / "gene").rmdir()
-                except OSError:
-                    pass
-                log(f"[genepack] {ds_dir.name} {gd or '.'}: {n:,} loose gene files deleted")
-    return done
-
-
-def main(argv=None) -> int:
-    import argparse
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("check", help="check the packs of exported datasets against their listings")
-    c.add_argument("datasets", nargs="+", help="<export>/<id> folders")
-    c.add_argument("--hash", action="store_true", help="also re-read every shard and check its content hash")
-    r = sub.add_parser("repack", help="pack the loose gene files of exported datasets in place")
-    r.add_argument("datasets", nargs="+", help="<export>/<id> folders")
-    r.add_argument("--shard-mb", type=float, default=SHARD_MB)
-    r.add_argument("--delete-loose", action="store_true",
-                   help="delete the loose gene files once every gene has been verified in its pack")
-    a = ap.parse_args(argv)
-    if a.cmd == "check":
-        probs = []
-        for ds in a.datasets:
-            probs += check_dataset(Path(ds), verify_hash=a.hash)
-        for p in probs:
-            print(p)
-        print(f"[genepack] {len(probs)} problem(s)" if probs else "[genepack] packs consistent")
-        return 1 if probs else 0
-    for ds in a.datasets:
-        repack(Path(ds), shard_mb=a.shard_mb, delete_loose=a.delete_loose)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

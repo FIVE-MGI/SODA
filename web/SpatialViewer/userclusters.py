@@ -15,7 +15,7 @@ clusters, can attach those results to one layer instead of (or next to) SODA's:
     --user-replace                           drop SODA's own clusterings (default: keep both, user's first)
 
 The results are written into the layer's umap/ folder in the format the viewer already reads
-(docs/DATA_FORMAT.md, "umap/"): each user clustering becomes a clusters_user<N>.bin (uint16 per
+(sectionumap.py, "umap/"): each user clustering becomes a clusters_user<N>.bin (uint16 per
 positions.bin row, 0xFFFF = not assigned) and an index.json entry with "id", "name",
 "source": "user", the category names ("categories") and, when given, their colours ("colors").
 A user embedding replaces coords.bin; without one SODA's coordinates stay. SODA's own index.json
@@ -32,10 +32,8 @@ Matching: exact first, then the usual Seurat / scanpy variants: a different or m
 "-1"-style suffix ("-1", "_1", "-1-0", ".1") and a sample prefix ("S1_", "slice1_", "S1:").
 Below MIN_MATCH of the file's barcodes found, the import stops; a partial match is a warning.
 
-De-identification: column names and category values go through deid.py exactly as
-`prepare.py rnaseq` does (a sample-identity column has every value replaced by a number);
-index.json is checked for barcodes before it is written. No barcode and no
-input file name is ever written to the export.
+Column names and category values are written as given; index.json is checked for barcodes
+before it is written. No barcode and no input file name is ever written to the export.
 """
 from __future__ import annotations
 
@@ -49,7 +47,6 @@ from pathlib import Path
 import numpy as np
 from scipy import sparse
 
-import deid
 import sectionumap
 from hvgchunks import _BARCODE
 
@@ -70,7 +67,7 @@ _BC_HEADER = {"barcode", "barcodes", "cell", "cells", "cell_id", "cellid", "spot
 
 
 # ---------------------------------------------------------------------------------------
-# command line (shared by `prepare.py export` and `prepare.py userclusters`)
+# command line (`prepare.py export`)
 # ---------------------------------------------------------------------------------------
 def add_args(p):
     g = p.add_argument_group("your own UMAP / clusters (Seurat, scanpy) for one spatial layer (userclusters.py)")
@@ -318,30 +315,12 @@ def categorical(values: list[str], order: list[str] | None,
     return cats, codes, ""
 
 
-def deidentify(name: str, cats: list[str], codes: np.ndarray, colors: dict | None, ctx: str, log):
-    """(safe name, categories, codes, colours) as rnaseq.write_obs does it: a sample-identity column
-    has every value replaced by a number, any other value goes through the ID pattern. Values that
-    become equal are merged."""
-    safe_name = deid.anonymize(str(name), form="text", context=f"user obs column {ctx}")
-    if deid.is_sample_column(name, cats):
-        anon = [deid.sample_value(c, context=f"user sample column {ctx}") for c in cats]
-        log(f"[deid] user column '{safe_name}': {len(cats)} sample values replaced by numbers")
-    else:
-        anon = [deid.anonymize(c, form="value", context=f"user obs {ctx}") for c in cats]
-    new = list(dict.fromkeys(anon))
-    pos = {c: i for i, c in enumerate(new)}
-    remap = np.array([pos[a] for a in anon], np.int64)
-    codes = np.where(codes >= 0, remap[np.maximum(codes, 0)], -1)
-    cols = None
-    if colors:
-        first = {}
-        for c, a in zip(cats, anon):
-            h = _HEX.match(str(colors.get(c, "")).strip())
-            if h:
-                first.setdefault(a, "#" + h.group(1).lower())
-        if all(a in first for a in new):
-            cols = [first[a] for a in new]
-    return safe_name, new, codes, cols
+def category_colors(cats: list[str], colors: dict | None) -> list[str] | None:
+    """The file's colour for each category as "#rrggbb", or None unless every category has one."""
+    if not colors:
+        return None
+    hexes = [_HEX.match(str(colors.get(c, "")).strip()) for c in cats]
+    return ["#" + h.group(1).lower() for h in hexes] if all(hexes) else None
 
 
 # ---------------------------------------------------------------------------------------
@@ -626,12 +605,12 @@ def apply(er, d: Path, spec: dict, ds_dir: Path | None = None, log=print) -> dic
         named = bool(want) or bool(_CLUSTER_NAME.search(name))
         cats, codes, why = categorical(vals, order, MAX_CATEGORIES if named else MAX_INT_CATEGORIES)
         if cats is None:
-            msg = f"[userclusters] {key}: column '{deid.anonymize(name, 'text', 'user obs column')}' skipped ({why})"
+            msg = f"[userclusters] {key}: column '{name}' skipped ({why})"
             if want:
                 raise SystemExit(msg + " - it was asked for with --user-columns")
             log(msg)
             continue
-        safe, cats, codes, colors = deidentify(name, cats, codes, (t.get("colors") or {}).get(name), key, log)
+        safe, colors = str(name), category_colors(cats, (t.get("colors") or {}).get(name))
         lab = np.full(n_rows, -1, np.int64)
         r = t["rows"]
         ok = (r >= 0) & (codes >= 0)
@@ -672,7 +651,7 @@ def apply(er, d: Path, spec: dict, ds_dir: Path | None = None, log=print) -> dic
         coords[r[ok]] = emb_t["xy"][ok]
         bad = ~np.isfinite(coords).all(1)
         coords[bad] = np.nan
-        embedding = {"source": "user", "name": deid.anonymize(str(emb_t["embName"]), "text", "user embedding")}
+        embedding = {"source": "user", "name": str(emb_t["embName"])}
     else:
         coords = base_co
         embedding = {"source": "soda"}
@@ -741,43 +720,3 @@ def for_layer(specs: list[dict] | None, er, d: Path, ds_dir: Path | None, umap_e
     if umap_entry is not None:
         return restore(d, log) or umap_entry
     return umap_entry
-
-
-# ---------------------------------------------------------------------------------------
-# `prepare.py userclusters`: the same on an existing export, without re-running it
-# ---------------------------------------------------------------------------------------
-def apply_to_export(ds_dir: Path, dest: Path, specs: list[dict], markers: Path | None = None,
-                    celltypes: bool = True, log=print) -> Path:
-    import celltypes as celltypes_mod
-    from expr import ExprReader
-    ds_dir = Path(ds_dir)
-    m = json.loads((ds_dir / "manifest.json").read_text(encoding="utf-8"))
-    out = Path(dest) / m["id"]
-    mp = out / "manifest.json"
-    if not mp.exists():
-        raise SystemExit(f"[userclusters] no export at {out}: run `prepare.py export` first")
-    sm = json.loads(mp.read_text(encoding="utf-8"))
-    check_layers(specs, sm)
-    for spec in specs:
-        key = spec["layer"]
-        er = ExprReader(ds_dir / "expr" / f"{key}.zarr")
-        d = out / "expr" / key
-        u = apply(er, d, spec, ds_dir, log)
-        if celltypes:
-            mk = markers
-            old = d / "umap" / "celltypes.json"
-            if mk is None and old.exists():           # the list the export used before
-                f = (json.loads(old.read_text(encoding="utf-8")).get("markerSet") or {}).get("file") or ""
-                cand = Path(__file__).resolve().parent / f
-                mk = cand if f.startswith("markers/") and cand.exists() else None
-                if mk is None and f:                  # e.g. an --markers file from outside markers/
-                    log(f"[userclusters] WARNING {key}: the export's marker list ({f}) is not in "
-                        f"web/SpatialViewer/markers/, so suggested names fall back to the default list. "
-                        f"Pass the same --markers file as the export to keep its names.")
-            c = celltypes_mod.write_celltypes(er, d, markers=mk, log=log)
-            if c:
-                u = {**u, "celltypes": c}
-        sm["expr"] = [({**L, "umap": u} if L["key"] == key else L) for L in sm.get("expr", [])]
-    mp.write_text(json.dumps(sm, indent=1), encoding="utf-8")
-    log(f"[userclusters] done -> {mp}")
-    return out

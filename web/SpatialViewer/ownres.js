@@ -14,7 +14,7 @@
 //              A colour list in the order of the groups (scanpy's uns["<column>_colors"]) can be pasted there.
 //
 //   Matching   rows are matched to the layer's bins by barcode / cell id, through the export's id list (on by default)
-//              (expr/<key>/ids.txt.gz, docs/DATA_FORMAT.md; `prepare.py ids` adds it to an export). Exact first,
+//              (expr/<key>/ids.txt.gz, layerids.py; preparing the dataset again adds it). Exact first,
 //              then the Seurat / scanpy variants userclusters.py also accepts: a different or missing "-1"-style
 //              ending ("-1", "_1", "-1-0", ".1") and a sample prefix ("S1_", "slice1_", "S1:"). A merged object
 //              (several samples on the same bins) is refused until one sample is kept (starts with / ends with).
@@ -25,7 +25,7 @@
 //
 //   Where it goes  the UMAP: the section UMAP (Analyze tab, Clusters), in place of SODA's or as the only one, the
 //              reader picks which; clusterings: the Clusters section's clusterings (tissue and UMAP colours, legend,
-//              names, volcano / DE and plots groups); numbers: View tab, Colour by a value.
+//              names, volcano / DE and plots groups); numbers: Analyze tab, Colour bins by: A value per bin.
 //
 //   Privacy    the file is read here and stays in this browser: nothing is uploaded. Save JSON can carry the
 //              matched table (per positions.bin row, no ids, no file name; its size is shown first). A link to the
@@ -34,7 +34,6 @@
 // viewer.js hands over what this needs (init) and reads the result back (current): clusterings in the format
 // of umap/index.json entries (source "user", categories, colours) with their codes per positions.bin row
 // (uint16, 0xffff = none), the embedding as positions.bin rows (NaN = not in it), numbers per row (NaN = none).
-// Only unsigned typed arrays here: the de-identification check reads the signed names as sample IDs.
 /* exported SodaOwn */
 (function () {
   "use strict";
@@ -581,7 +580,7 @@
   function matchText() {
     const m = D.m, w = W(), lay = D.label || D.key;
     if (m.mode === "noids") return { kind: "err", t: `This export has no id list for the ${lay} layer, so the rows cannot be matched by barcode or cell id. ` +
-      `Ask whoever made the export to add it: prepare.py ids --id ${D.ds} --out <cache folder> --dest <export folder> (an export holds one by default, unless it was made with --no-ids or its ids did not fit the platform's id format). ` +
+      `To add it, prepare the dataset again: in the Prepare tab, or with prepare.py export (an export holds one by default, unless it was made with --no-ids or its ids did not fit the platform's id format). ` +
       `Or give the file a soda_row column (each row's ${w.bin} number in this export, as SODA's own CSVs write it), or a first line "# soda row order" ` +
       `and exactly ${n2(D.nBins)} rows in the export's order.${D.idErr ? ` (${D.idErr})` : ""}` };
     if (m.mode === "badorder") return { kind: "err", t: `The file says it is in SODA's row order ("# soda row order") but has ${n2(m.nFile)} rows; the ${lay} layer has ${n2(D.nBins)} ${w.bins}. Row order only works with exactly one row per ${w.bin}: not used.` };
@@ -621,7 +620,7 @@
       const parts = [];
       if (D.R.emb) parts.push(`a UMAP (${D.R.embName}, ${n2(D.R.nEmb)} ${W().bins})`);
       if (D.R.clusterings.length) parts.push(`${D.R.clusterings.length} ${D.R.clusterings.length === 1 ? "grouping" : "groupings"} (Analyze tab, Clusters: Colour bins by, Clustering)`);
-      if (D.R.nums.length) parts.push(`${D.R.nums.length} ${D.R.nums.length === 1 ? "value" : "values"} (View tab, More options: Colour by a value)`);
+      if (D.R.nums.length) parts.push(`${D.R.nums.length} ${D.R.nums.length === 1 ? "value" : "values"} (Analyze tab, Colour bins by: A value per bin)`);
       notes.unshift(`In use: ${parts.join(", ")}.`);
     } else if (D.R && !usable(D.R)) notes.unshift("No column is in use: pick a role for at least one column.");
     msg(`${D.name}: ${T.nRows.toLocaleString()} rows, ${T.header.length} columns. ${mt.t}${notes.length ? " " + notes.join(" ") : ""}`, mt.kind);
@@ -756,7 +755,7 @@
     const o = { fp: R.fp, n: R.nFile, m: R.matched };
     const ck = api.clusterKey();
     if (typeof ck === "string" && R.clusterings.some((c) => c.id === ck)) { o.res = ck; o.cb = api.colorBy() === "cluster" ? 1 : 0; }
-    const pc = $("paintMode") && $("paintMode").value === "value" && $("paintCol") ? $("paintCol").value : "";
+    const pc = $("colorBy") && $("colorBy").value === "value" && $("paintCol") ? $("paintCol").value : "";
     if (pc && R.nums.some((x) => x.id === pc)) o.pc = pc;
     if (R.emb && !R.useEmb) o.e = 0;
     return o;
@@ -783,10 +782,10 @@
     if (!x) return;
     if (x.e === 0 && R.emb && R.useEmb) { R.useEmb = false; await api.changed({ emb: true }); }
     if (x.res && R.clusterings.some((c) => c.id === x.res)) await api.showClustering(x.res, x.cb !== 0);
-    if (x.pc && R.nums.some((v) => v.id === x.pc) && $("paintMode") && $("paintCol")) {
-      const mode = $("paintMode");
-      mode.value = "value"; mode.dispatchEvent(new Event("change"));
-      await new Promise((r) => setTimeout(r, 0));
+    if (x.pc && R.nums.some((v) => v.id === x.pc) && window.SodaPaint && $("paintCol")) {
+      const by = $("colorBy");                       // Colour bins by → A value per bin (viewer.js sets the rest)
+      by.value = "value"; by.dispatchEvent(new Event("change"));
+      for (let i = 0; i < 40 && window.SodaPaint.mode() !== "value"; i++) await new Promise((r) => setTimeout(r, 50));
       const col = $("paintCol"); col.value = x.pc; col.dispatchEvent(new Event("change"));
     }
     if (R === cur()) msg("This is the file the view was made with: its colouring is back.");

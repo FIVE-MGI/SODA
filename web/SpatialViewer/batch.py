@@ -2,20 +2,19 @@ r"""Prepare and export a whole folder of datasets in one go, with a log of any t
 
     python prepare.py batch --src <folder of dataset folders> --out <cache folder> --dest <export folder>
            [--options options.json] [--jobs 1] [--rebuild] [--only id1,id2] [--dry-run]
-           [--fmt jpg] [--workers 8] [--bins 008um,016um] [--markers-genes x.json] [--markers-proteins y.json]
-           [--title "Our atlas"] [--key <key file>] [--no-ids] [--logs <folder>] [--threads N]
+           [--fmt jpg] [--bins 008um,016um] [--markers-genes x.json] [--markers-proteins y.json]
+           [--title "Our atlas"] [--no-ids] [--logs <folder>] [--threads N]
 
     (python batch.py ... is the same)
 
-This is the notebook (notebooks/SODA_pipeline.ipynb, Sections 2 to 4) without the notebook:
+This is the notebook (notebooks/SODA_pipeline.ipynb, Sections 2 and 3) without the notebook:
 
 1. Each folder under --src is one dataset, and its name becomes the dataset id (letters, digits,
-   _ and -; anything else becomes _). One image file or .h5ad, a zipped Xenium output or a Xenium
-   transcripts store (<name>_transcripts.zarr.zip) on its own counts too; other loose files are ignored,
+   _ and -; anything else becomes _). One image file or .h5ad, or a Xenium transcripts store
+   (<name>_transcripts.zarr.zip) on its own counts too (a zipped output does not: unzip it); other loose files are ignored,
    and so is any name starting with _ or . (a place to keep what is not a dataset). x.zip beside a folder
    x/ is left out (the folder is taken to be its unzipped copy); SODA reads folders, not zips.
-   The notebook (Section 2) and the
-   desktop app find datasets with this same code (find_datasets). Each one is
+   The notebook (Section 2) finds datasets with this same code (find_datasets). Each one is
    looked at with detect.py (`prepare.py detect`). Only a "certain" verdict is run. Anything else
    is skipped and the log says why and what to add to the options file (or the --kind ... flag of
    `prepare.py auto`) to settle it.
@@ -242,7 +241,7 @@ def run_child(argv: list[str]):
 
 
 # ---------------------------------------------------------------------------------------------
-# finding the datasets: the one copy, used here, by the notebook (Section 2) and by the desktop app
+# finding the datasets: the one copy, used here and by the notebook (Section 2)
 # ---------------------------------------------------------------------------------------------
 def load_options(path: Path | None) -> tuple[dict, list[str]]:
     """The options file: {dataset id: {key: value}}. Returns (options, warnings)."""
@@ -404,13 +403,15 @@ def check_dataset(ds_id: str, src: Path, options: dict, bins: str | None, expand
     return [d]
 
 
-def find_datasets(src: Path, options: dict, bins: str | None) -> tuple[list[dict], list[str]]:
-    """Every dataset under `src`: batch.py's, the notebook's (Section 2 calls this) and the desktop app's one
+def find_datasets(src: Path, options: dict, bins: str | None, skip=()) -> tuple[list[dict], list[str]]:
+    """Every dataset under `src`: batch.py's and the notebook's (Section 2 calls this) one
     finder. Returns (datasets, warnings).
 
     Names starting with "." or "_" are left out (a place to keep what is not a dataset), and so is README.txt.
-    x.zip beside a folder x/ is left out: the folder is taken to be its unzipped copy."""
+    x.zip beside a folder x/ is left out: the folder is taken to be its unzipped copy. Folders in `skip`
+    (batch.py's --out, --dest and logs when they are inside --src) are left out too."""
     rows, warn = [], []
+    skip = {Path(q).resolve() for q in skip}
 
     entries = sorted(src.iterdir(), key=lambda q: q.name.lower())
     folders = {q.name.lower() for q in entries if q.is_dir()}
@@ -419,6 +420,9 @@ def find_datasets(src: Path, options: dict, bins: str | None) -> tuple[list[dict
         warn.append(f"{parked} name(s) under the inputs folder start with _ and are left out (not datasets)")
     for p in entries:
         if p.name.startswith((".", "_")) or p.name == "README.txt":
+            continue
+        if p.is_dir() and p.resolve() in skip:
+            warn.append(f"{p.name} is SODA's own output folder, not a dataset: left out")
             continue
         if p.is_file() and p.suffix.lower() == ".zip" and p.stem.lower() in folders:
             continue                                    # x.zip beside x/: the folder is its unzipped copy
@@ -443,7 +447,7 @@ def find_datasets(src: Path, options: dict, bins: str | None) -> tuple[list[dict
 
 
 # ---------------------------------------------------------------------------------------------
-# the commands: the only place they are built (the notebook and the desktop app call these too)
+# the commands: the only place they are built (the notebook calls these too)
 # ---------------------------------------------------------------------------------------------
 def _flag(key: str) -> str:
     return "--" + key.replace("_", "-")
@@ -480,11 +484,10 @@ def prepare_argv(d: dict, a) -> list[str]:
 def export_argv(d: dict, a) -> list[str]:
     """The export command. Per-row barcodes / cell ids are written by `prepare.py export` by default (a
     layer that fails layerids.py's checks is left out with a message, the export goes on); --no-ids passes
-    on to leave them all out. It never passes --ids (which would stop a dataset at a failed check); the
-    options file cannot add either (only KNOWN_OPTIONS pass)."""
+    on to leave them all out; the options file cannot add it (only KNOWN_OPTIONS pass)."""
     o = d["opts"]
-    argv = ["export", "--id", d["id"], "--out", str(a.out), "--dest", str(a.dest), "--fmt", a.fmt,
-            "--workers", str(a.workers)] + (["--no-ids"] if getattr(a, "no_ids", False) else [])
+    argv = ["export", "--id", d["id"], "--out", str(a.out), "--dest", str(a.dest), "--fmt", a.fmt] + \
+        (["--no-ids"] if getattr(a, "no_ids", False) else [])
     markers = o.get("markers") or (a.markers_proteins if d["kind"] in PROTEIN_KINDS else a.markers_genes)
     if markers:
         argv += ["--markers", str(markers)]
@@ -548,7 +551,7 @@ def error_line(tail: list[str]) -> str:
 
 
 def failure_reason(step: str, st: dict) -> str:
-    """The reason a failed step gives in the log table and the app's result table: what ran out (memory),
+    """The reason a failed step gives in the log table: what ran out (memory),
     else the step's own last error line, with its exit code."""
     rc, tail = st["exit"], st.get("tail") or []
     peak = f" (peak {gb(st['peakBytes'])})" if st.get("peakBytes") else ""
@@ -721,13 +724,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--dry-run", action="store_true", help="say what would run, run nothing, write nothing")
     ap.add_argument("--fmt", choices=["jpg", "png"], default="jpg",
                     help="image tiles: jpg (default, as the notebook: several times smaller) or png (lossless)")
-    ap.add_argument("--workers", type=int, default=8, help="tile writers per export (default 8)")
     ap.add_argument("--bins", help="Visium HD layers to build, e.g. 008um,016um (the default) or all")
     ap.add_argument("--markers-genes", help="marker list for gene data (default markers/rna_generic.json)")
     ap.add_argument("--markers-proteins", help="marker list for protein images (default markers/protein_generic.json)")
     ap.add_argument("--title", help="a name for the whole collection, for datasets.json (catalog.py --title)")
-    ap.add_argument("--key", help="the de-identification key file that replaces names with numbers (default: "
-                                  "SPATIALVIZ_KEY, else ~/private/soda/sample_id_key.csv as in the notebook)")
     ap.add_argument("--no-ids", action="store_true",
                     help="write no barcode / cell id lists (expr/<key>/ids.txt.gz). By default each export holds them; "
                          "a layer whose ids fail the id-format check is left out with a message")
@@ -742,8 +742,8 @@ def main(argv=None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     a = build_parser().parse_args(argv)
-    if a.jobs < 1 or a.workers < 1 or (a.threads is not None and a.threads < 1):
-        print("[batch] --jobs, --workers and --threads must be 1 or more", file=sys.stderr)
+    if a.jobs < 1 or (a.threads is not None and a.threads < 1):
+        print("[batch] --jobs and --threads must be 1 or more", file=sys.stderr)
         return 2
     src, a.out, a.dest = Path(a.src).resolve(), Path(a.out).resolve(), Path(a.dest).resolve()
     for p in (a.markers_genes, a.markers_proteins):
@@ -761,7 +761,7 @@ def main(argv=None) -> int:
         return 2
 
     options, warnings = load_options(a.options)
-    datasets, more = find_datasets(src, options, a.bins)
+    datasets, more = find_datasets(src, options, a.bins, skip=(a.out, a.dest, logs))
     warnings += more
     if a.only:
         want = [x.strip() for x in a.only.split(",") if x.strip()]
@@ -797,11 +797,6 @@ def main(argv=None) -> int:
         say("\n[batch] dry run: nothing was run or written")
         return 0
 
-    # the de-identification key, as the notebook: --key, else SPATIALVIZ_KEY, else the private default
-    key = Path(a.key or os.environ.get("SPATIALVIZ_KEY") or Path.home() / "private" / "soda" / "sample_id_key.csv")
-    if a.key or os.environ.get("SPATIALVIZ_KEY") or key.exists():
-        os.environ["SPATIALVIZ_KEY"] = str(key)       # every prepare.py started from here uses this key
-
     mem = memory_gb()
     if mem:
         need = WHOLE_SECTION_GB * a.jobs
@@ -816,7 +811,11 @@ def main(argv=None) -> int:
         threads = max(1, threadcap.cap() // a.jobs)
 
     for p in (a.out, a.dest, logs):
-        p.mkdir(parents=True, exist_ok=True)
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            print(f"[batch] cannot write to {p}. Choose another folder.", file=sys.stderr)
+            return 2
     started = datetime.now()
     stem = logs / f"batch_{started.strftime('%Y%m%d_%H%M%S')}"
     i = 1
@@ -848,7 +847,7 @@ def main(argv=None) -> int:
         if d["status"] is None:
             d["status"], d["reason"] = "failed", "not run (stopped with Ctrl+C)"
 
-    # datasets.json (catalog.py), as the notebook's Section 4
+    # datasets.json (catalog.py), as the notebook's Section 3
     cat = {"exit": None, "text": "not run: no dataset in the export folder"}
     if any((p / "manifest.json").exists() for p in a.dest.iterdir() if p.is_dir()):
         cmd = [sys.executable, str(CATALOG), str(a.dest)] + (["--title", a.title] if a.title else [])

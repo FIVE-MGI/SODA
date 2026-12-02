@@ -14,9 +14,6 @@
 //
 // The thresholds travel with Circle -> UMAP's Save JSON (`qcFilter`) and in the page URL
 // (?qc=<layer>:total=20-,pctMt=-25), so a result can be repeated.
-//
-// Only unsigned typed arrays here: the de-identification check reads the signed names as
-// sample IDs.
 /* exported SodaBinQc */
 (function () {
   const STEPS = 1000;                      // slider positions; 0 and STEPS = no bound

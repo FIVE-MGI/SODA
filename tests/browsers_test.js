@@ -102,8 +102,8 @@ fs.writeFileSync(path.join(catDir, "datasets.json"), JSON.stringify({ soda: 1, t
   datasets: CAT_IDS.map((id) => ({ id, label: `Public ${id}`, group: "Public", tags: { ...tagOf(id), slide: `S${id.length}` } })) }));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".bin": "application/octet-stream", ".geojson": "application/json" };
 const inside = (root, rel) => { const f = path.join(root, rel); return f.startsWith(root + path.sep) || f === root ? f : null; };
-// served as blob storage serves them (tests/static_files.js): CORS, no caching, HTTP Range (206) for gene packs
-const { sendFile, preflight } = require("./static_files");
+// served as blob storage serves them (tests/test_data.js): CORS, no caching, HTTP Range (206) for gene packs
+const { sendFile, preflight } = require("./test_data");
 // a route gives a local file, or { rel } for a file of the data root (tests/test_data.js: a folder or a URL)
 function handler(route) {
   return (req, res) => {

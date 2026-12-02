@@ -1,16 +1,12 @@
 // The two libraries SODA does not ship in this repository, pinned by version and SHA-384:
 //   deck.gl   draws the map (index.html, the page)
 //   umap-js   the UMAP of drawn shapes (lasso_worker.js, a worker)
-// Each is read from vendor/<path> next to index.html when that file is there (python prepare.py vendor
-// puts it there, checked against the hash below), otherwise from https://cdn.jsdelivr.net/npm/<path>.
-// The page's own <script> for vendor/ and the CDN copy written below both carry the SHA-384
+// Both come from https://cdn.jsdelivr.net/npm/<path>. The page's <script> written below carries the SHA-384
 // (Subresource Integrity), so a file that differs by one byte is not run; the worker checks the same
 // hash with fetch() before importScripts (which has no integrity attribute of its own).
 //
-// This file is read in three places: by the page (after the vendor/ tag in index.html), by
-// lasso_worker.js (importScripts), and by vendor.py, which reads the JSON between the two
-// LIBS markers. Changing a version: change it here, in index.html's vendor/ tag (src and integrity)
-// and bump the ?v= of this file; tests/smoke_test.py checks that the copies agree.
+// This file is read by the page (index.html) and by lasso_worker.js (importScripts); the JSON between the two
+// LIBS markers is read by tools too. Changing a version: change it here and bump the ?v= of this file.
 (function (g) {
   "use strict";
   var LIBS = /* LIBS-JSON */ {
@@ -20,13 +16,12 @@
               "sri": "sha384-5bjAtWKrlgIl+nR7Xjv+eEp7QlOEeyXjMil3ll3fIHu+cusk8DfbJLrsxm3Ftpfo" }
   } /* END-LIBS-JSON */;
   var CDN = "https://cdn.jsdelivr.net/npm/";
-  for (var k in LIBS) { LIBS[k].local = "vendor/" + LIBS[k].path; LIBS[k].cdn = CDN + LIBS[k].path; }
+  for (var k in LIBS) LIBS[k].cdn = CDN + LIBS[k].path;
   g.SODA_LIBS = LIBS;
   if (typeof document === "undefined" || !document.currentScript) return;      // a worker or the service worker
-  // The page: the <script> just above this one asked for vendor/<path>. When it did not run (no vendor/
-  // folder, a 404, or a file that failed its hash), deck.gl comes from the CDN instead, as it always did.
-  // document.write keeps the order: the CDN copy runs before config.js and the rest, which need window.deck.
+  // The page: deck.gl from the CDN. document.write keeps the order: it runs before config.js and the rest,
+  // which need window.deck.
   var d = LIBS.deck;
-  g.SODA_LIBS_FROM = { deck: g.deck ? "local" : "cdn" };
+  g.SODA_LIBS_FROM = { deck: "cdn" };
   if (!g.deck) document.write('<script src="' + d.cdn + '" integrity="' + d.sri + '" crossorigin="anonymous"><\/script>');
 })(typeof self !== "undefined" ? self : this);

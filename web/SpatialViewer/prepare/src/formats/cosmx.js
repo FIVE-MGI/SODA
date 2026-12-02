@@ -14,6 +14,7 @@
 // with the libjpeg-turbo-exact decoder of src/tiff/codecs/jpeg.js, streamed a band of rows at a time.
 
 import { createCsrBuilder } from '../expr/csr.js';
+import { FileProblem } from '../input/errors.js';
 import { buildCellLayer } from '../expr/layer.js';
 import { MoleculeWriter } from '../expr/molecules.js';
 import { F, cmpCodepoint, median, rint, pyRound } from '../expr/num.js';
@@ -604,10 +605,10 @@ export async function planCosmx({ tree, readers, images = 'auto', z = null, chan
   let use = null, files = new Map();
   if (want === 'none') { /* */ }
   else if (want === 'morphology') {
-    if (!raw.size) throw new Error('[cosmx] --images morphology: no Morphology2D / RawMorphologyImages / ResegmentationImages TIFFs found');
+    if (!raw.size) throw new FileProblem('No Morphology2D images were found. Choose the CosMx folder that has them.');
     use = 'morphology'; files = raw;
   } else if (want === 'composite') {
-    if (!comp.size) throw new Error('[cosmx] --images composite: no CellComposite images found');
+    if (!comp.size) throw new FileProblem('No CellComposite images were found. Choose the CosMx folder that has them.');
     use = 'composite'; files = comp;
   } else if (raw.size && raw.size >= comp.size) { use = 'morphology'; files = raw; }
   else if (comp.size) {
@@ -711,7 +712,7 @@ export async function planCosmx({ tree, readers, images = 'auto', z = null, chan
     }
     const noOrigin = [...files.keys()].filter((f) => !origins.has(f)).sort((a, b) => a - b);
     if (noOrigin.length) log(`[cosmx] WARNING ${noOrigin.length} FOV images have no position (not in the cell table or the FOV positions file) and are left out: ${noOrigin.slice(0, 8)}`);
-    if (!tilesF.size) throw new Error('[cosmx] no FOV has both an image and a position: need *fov_positions_file.csv or *metadata_file.csv next to the images (or --images none)');
+    if (!tilesF.size) throw new FileProblem('No image has a position, so the images cannot be placed. Add the fov_positions_file table with \'Add more files...\'.');
     const vs = [...tilesF.values()];
     const bx = -Math.min(...vs.map((v) => v[0])), by = -Math.min(...vs.map((v) => v[1]));
     const tiles = new Map();

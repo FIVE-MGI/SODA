@@ -1,10 +1,9 @@
 # SODA lock file: every package with one exact version. install.ps1 / install.sh use this.
 #
-# Do not edit by hand. The human-edited lists are requirements.txt (core) and
-# requirements-clustering.txt (whole-section UMAP and Leiden clusters); this file pins both
-# and everything they pull in. To refresh it after changing them:
+# Do not edit by hand. The human-edited list is requirements.txt; this file pins it and
+# everything it pulls in, plus the notebook's three packages at the end. To refresh it:
 #   1. make a new, empty venv with Python 3.12 or 3.13
-#   2. pip install -r requirements.txt -r requirements-clustering.txt
+#   2. pip install -r requirements.txt
 #   3. pip freeze, and copy the versions here (keep the platform markers below)
 #   4. run tests/smoke_test.py with that venv, and let the CI run it on Linux
 #
@@ -52,3 +51,8 @@ typing_extensions==4.16.0
 umap-learn==0.6.0
 wrapt==2.5.2
 zarr==2.18.7
+# The notebook (notebooks/SODA_pipeline.ipynb): the Jupyter kernel package, ipywidgets for the progress
+# bars, and JupyterLab. Only these three are pinned; pip picks what they pull in.
+ipykernel==7.4.0
+ipywidgets==8.1.9
+jupyter==1.1.1

@@ -125,44 +125,46 @@ def load_region_overlay(ds_dir: Path, m: dict, outline_names=regions.DEFAULT_OUT
     return None, None, None, None
 
 
-def export_static(ds_dir: Path, dest: Path, fmt: str = "jpg", workers: int = 8, log=print,
-                  verify: bool = True, outline_names=regions.DEFAULT_OUTLINE_NAMES, hvg: bool = True,
+def export_static(ds_dir: Path, dest: Path, fmt: str = "jpg", log=print,
+                  verify: bool = True, outline_names=regions.DEFAULT_OUTLINE_NAMES,
                   umap: bool = True, celltypes: bool = True, markers: Path | None = None,
                   grid_um: float = protgrid.DEFAULT_GRID_UM,
-                  tissue_smooth_um: float = protgrid.DEFAULT_TISSUE_SMOOTH_UM,
-                  umap_sample: int | None = None,
                   user_clusters: list[dict] | None = None,
-                  write_ids: bool = True, ids_strict: bool = False) -> Path:
+                  write_ids: bool = True) -> Path:
     """`markers`: the marker list for suggested cluster names. Default by modality:
     markers/rna_generic.json for RNA (Visium) layers, markers/protein_generic.json for the
     protein grid layer of an image dataset. `grid_um` (image datasets only): grid square size
-    in µm for the protein layer; 0 = no grid layer. `tissue_smooth_um`: moving-average window
-    (µm) over the square means before the grid's tissue threshold; 0 = raw means.
-    `umap_sample`: the grid layer's UMAP is fitted on a sample of this many squares above it
-    (None = sectionumap.UMAP_SAMPLE, 0 = all).
+    in µm for the protein layer; 0 = no grid layer.
     `user_clusters`: the lab's own UMAP / clusterings per layer (userclusters.make_spec).
     Each layer's genes go in shards read with HTTP Range requests (genepack.py).
     `write_ids`: write each layer's barcodes / cell ids (expr/<key>/ids.txt.gz, layerids.py); on by default,
-    False (--no-ids) writes none. `ids_strict` (--ids, the lists asked for explicitly): a layer whose ids fail the
-    id-format check stops the export before anything is written; otherwise that layer's list is
-    left out with a message and the export goes on."""
+    False (--no-ids) writes none. A layer whose ids fail the id-format check has its list left out with a
+    message and the export goes on."""
     ds_dir = Path(ds_dir)
+    if not (ds_dir / "manifest.json").is_file():
+        root = ds_dir.parent
+        found = sorted(d.name for d in root.iterdir() if (d / "manifest.json").is_file()) if root.is_dir() else []
+        raise SystemExit(f"[export] no prepared dataset '{ds_dir.name}' in {root} (found: {', '.join(found) or 'none'}). "
+                         f"Check --id and --out.")
     m = json.load(open(ds_dir / "manifest.json", encoding="utf-8"))
     if m.get("userObs"):            # obs columns / X_umap a standard-format prepare kept (stdformats.py)
         import stdformats
         user_clusters = stdformats.user_specs(ds_dir, m, user_clusters)
     userclusters.check_layers(user_clusters, m)
-    # every layer's ids read and checked (the platform's id format) before anything is written: with --ids a
-    # failed check stops here, by default that layer's list is left out with a message (layerids.plan)
-    ids_plan = layerids.plan(ds_dir, m, log=log, strict=ids_strict) if write_ids else {}
+    # every layer's ids read and checked (the platform's id format) before anything is written: a layer that
+    # fails is left out with a message (layerids.plan)
+    ids_plan = layerids.plan(ds_dir, m, log=log) if write_ids else {}
     out = Path(dest) / m["id"]
-    out.mkdir(parents=True, exist_ok=True)
     # an export that fails part-way must not leave the old manifest.json behind: batch.py would skip the dataset
     # as done and catalog.py list it. It is written again as the last step below.
     old = out / "manifest.json"
-    if old.is_file():
-        old.unlink()
-        log(f"[export] removed the old manifest.json of {m['id']}; written again when this export finishes")
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        if old.is_file():
+            old.unlink()
+            log(f"[export] removed the old manifest.json of {m['id']}; written again when this export finishes")
+    except PermissionError:
+        raise SystemExit(f"[export] cannot write to {dest}. Choose another --dest folder.") from None
     r = PyramidReader(ds_dir, m)
     T = r.tile
     ext = "jpg" if fmt == "jpg" else "png"
@@ -195,7 +197,7 @@ def export_static(ds_dir: Path, dest: Path, fmt: str = "jpg", workers: int = 8, 
         if done[0] % 2000 == 0:
             log(f"[export]   {done[0]:,}/{len(jobs):,} tiles  {time.time() - t0:.0f}s")
 
-    with ThreadPoolExecutor(max_workers=workers) as ex:
+    with ThreadPoolExecutor(max_workers=8) as ex:
         list(ex.map(work, jobs))
     log(f"[export] tiles done in {time.time() - t0:.0f}s")
     if verify:
@@ -256,7 +258,7 @@ def export_static(ds_dir: Path, dest: Path, fmt: str = "jpg", workers: int = 8, 
             if q:
                 layer_binqc[key] = q
         # circle -> UMAP: bin-major top-variable genes. Not for the 2 um grid: too sparse to embed.
-        if hvg and not roi and (not layer.get("binSizeUm") or layer["binSizeUm"] >= 8):
+        if not roi and (not layer.get("binSizeUm") or layer["binSizeUm"] >= 8):
             h = hvgchunks.write_hvg_chunks(er, d, layer.get("micronsPerPixel"), log=log)
             if h:
                 layer_hvg[key] = h
@@ -320,7 +322,6 @@ def export_static(ds_dir: Path, dest: Path, fmt: str = "jpg", workers: int = 8, 
     if grid_um and grid_um > 0 and protgrid.applies_to(m):
         grid_layer = protgrid.write_grid_layer(r, m, out, grid_um=grid_um, markers=markers,
                                                umap=umap, celltypes=celltypes, log=log,
-                                               tissue_smooth_um=tissue_smooth_um, umap_sample=umap_sample,
                                                **({"stats": grid_stats} if prot_cells else {}))
         if grid_layer and region_feats is not None:
             gk = grid_layer["key"]
@@ -337,7 +338,7 @@ def export_static(ds_dir: Path, dest: Path, fmt: str = "jpg", workers: int = 8, 
         key = layer["key"]
         entry, u = protcells.export_layer(er, d, layer, layer.get("micronsPerPixel") or m.get("pixelSizeUm"),
                                           grid_bg=(grid_stats or {}).get("background"), markers=markers, umap=umap,
-                                          celltypes=celltypes, umap_sample=umap_sample, log=log)
+                                          celltypes=celltypes, log=log)
         u = userclusters.for_layer(user_clusters, er, d, ds_dir, u, log=log)
         if u:
             layer_umap[key] = u

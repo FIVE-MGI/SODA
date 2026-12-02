@@ -276,6 +276,7 @@ export class Tree {
       path: n.path, name: n.name, size: n.size, type: n.type,
       random: !!n.random, available: n.available !== false, container: n.container,
       expanded: n.type === 'file' ? undefined : !!n.expanded,
+      ...(n.expandFailed ? { failed: n.expandFailed } : {}),
     };
   }
 
@@ -295,6 +296,26 @@ export class Tree {
     if (!l.length) return null;
     l.sort((a, b) => a.path.split('/').length - b.path.split('/').length || (a.path < b.path ? -1 : 1));
     return l[0];
+  }
+
+  /**
+   * Give files new paths: fn(path, info) -> new path (or the same). Archives and members of a .tar.gz keep theirs, and
+   * a new path that is already taken is not used. Returns [[old, new], ...].
+   */
+  renamePaths(fn) {
+    const done = [];
+    const taken = new Set(this.nodes.keys());
+    for (const n of [...this.nodes.values()]) {
+      if (n.type !== 'file' || n.tgz) continue;
+      const to = normPath(fn(n.path, this._info(n)) || n.path);
+      if (to === n.path || taken.has(to)) continue;
+      const from = n.path;
+      this.nodes.delete(from);
+      n.path = to; n.name = baseName(to);
+      this.nodes.set(to, n); taken.add(to);
+      done.push([from, to]);
+    }
+    return done;
   }
 
   has(path) { return this.nodes.has(normPath(path)); }

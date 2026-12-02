@@ -11,7 +11,7 @@ window.SpatialViewerConfig = {
   // ---- your data -------------------------------------------------------------------
   // The web address of your storage folder: the folder you uploaded your SODA export to
   // (the one holding datasets.json). Paste it between the quotes, for example
-  //   data: "https://yourstorage.blob.core.windows.net/soda/",
+  //   data: "https://yourstorage.blob.core.windows.net/soda/export/",
   // While this is empty, your site shows "No data connected yet".
   // Step by step: docs/SHARE_YOUR_DATA.md in the SODA repository.
   data: "",

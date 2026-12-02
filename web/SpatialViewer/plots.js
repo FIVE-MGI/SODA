@@ -7,7 +7,6 @@
 // picture itself and Save PNG is that SVG drawn on a canvas.
 // viewer.js hands over what it owns through SodaPlots.init(api) and calls SodaPlots.refresh()
 // when shapes, runs or the layer change; everything else lives here.
-// Only unsigned typed arrays here: the de-identification check reads the signed names as IDs.
 (function () {
   const NONE = 0xffff;
   const D = { minUmi: 10, topN: 3, maxTop: 20, maxGenes: 150, maxGenesTouch: 40, softMB: 150, softMBTouch: 30, hardMB: 600, hardMBTouch: 80,

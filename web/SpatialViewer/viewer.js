@@ -13,7 +13,7 @@
   const $ = (id) => document.getElementById(id);
 
   if (!window.deck) {
-    $("status").textContent = "deck.gl failed to load (no internet, and no copy in vendor/)";
+    $("status").textContent = "deck.gl failed to load (no internet, or a blocker stopped cdn.jsdelivr.net)";
     $("status").hidden = false; $("status").classList.add("err");
     return;
   }
@@ -298,6 +298,8 @@
         while (whole.size > PACK_WHOLE_KEEP) whole.delete(whole.keys().next().value);
         return cut(await pr);
       }
+      // 416: the file is shorter than the gene's place in it, as with a size that differs from the manifest's
+      if (r.status === 416) throw new Error(`${path} is shorter than the manifest says (${sh.bytes} bytes): the upload is incomplete or from another export`);
       throw new Error(`${r.status} ${path}`);
     }
     const molDir = () => ((man && man.molecules && man.molecules.dir) || "molecules") + "/";
@@ -409,6 +411,20 @@
     u.search = ""; u.hash = "";
     return { root: u.href.replace(/\/?$/, "/"), qs, fromLink: !!fromLink };
   })();
+  // config.js could not run (a syntax error: diag.js keeps the error with its line) or its data is not a string
+  function configProblem() {
+    const errs = (window.__sodaDiag && window.__sodaDiag.errors) || [];
+    const e = errs.find((x) => x.kind === "script" && /config\.js/.test(x.msg));
+    if (e) {
+      const m = /config\.js[^:)\s]*:(\d+)/.exec(e.msg);
+      return `config.js has a mistake${m ? ` (line ${m[1]})` : ""}. Open it on GitHub and fix that line.`;
+    }
+    if (cfg.data !== undefined && cfg.data !== null && typeof cfg.data !== "string")
+      return "config.js has a mistake (the data: line: the web address must be between quotes). Open it on GitHub and fix that line.";
+    return "";
+  }
+  // the share pages of cloud drives: a link to one is a web page, not a folder the page can read files from
+  const SHARE_HOST = /(^|\.)(box\.com|boxcloud\.com|drive\.google\.com|docs\.google\.com|dropbox\.com|onedrive\.live\.com|1drv\.ms|sharepoint\.com)$/i;
   // Settings a data folder may carry in its datasets.json. The folder can be anyone's, so only
   // these, each checked for its type: nothing in it can name a script, a server or a password.
   const strList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 1000) : undefined);
@@ -770,7 +786,7 @@
     });
   }
 
-  // ---- transcript heat map, the way FIVE Atlas draws one --------------------------
+  // ---- transcript heat map: one combined density per bin --------------------------
   // One square per bin, colored by the COMBINED density of every gene on show,
   // through a single scientific ramp. Two differences from coloring each gene on
   // its own ramp, which is what this used to do:
@@ -1751,7 +1767,6 @@
     ["#lblPointScale", "textContent", "Square size ×"],
     ["#lblColorBy", "textContent", "Colour squares by"],
     ["#colorBy option[value=gene]", "textContent", "Markers (picked in View)"],
-    ["#subSel", "textContent", null],
     ["#rowRes span", "title", null], ["#clusterRes", "title", null],
     ["#viewSwitch button[data-v=tissue]", "title", null], ["#viewSwitch button[data-v=sbs]", "title", null],
     ["#viewSwitch button[data-v=umap]", "title", null], ["#flyPlay", "title", null],
@@ -2150,7 +2165,8 @@
     lassoCancel();                                 // a run of the dataset being left: its Cancel button, the screen lock
     if (S.lasso && S.lasso.worker) S.lasso.worker.terminate();
     S.lasso = lassoBlank();
-    $("panelLasso").hidden = true; $("lassoPanel").hidden = true; $("drawPad").hidden = true;
+    $("lassoPanel").hidden = true; drawSetTool(null);
+    syncDrawUI();
     if (window.SodaVolcano) window.SodaVolcano.reset();   // a volcano of the other dataset's bins
     buildLassoUI();
   }
@@ -2165,8 +2181,8 @@
     if (window.SodaPlots) window.SodaPlots.reset();
     const prot = !!(isProtLayer(e) && e.mat);
     const ok = !!S.src && e && (e.hvg || prot) && S.mode !== "rna";
-    $("panelLasso").hidden = !ok;
-    if (!ok) { lassoSetTool(null); L.pos = null; L.hvg = null; L.prot = false; return; }
+    L.ok = !!ok; syncUmapUI();
+    if (!ok) { drawSetTool(null); L.pos = null; L.hvg = null; L.prot = false; return; }
     const seq = layerSeq;
     try {
       const [hvg, pos] = await Promise.all([S.src.json(`expr/${S.exprKey}/${prot ? "mat" : "hvg"}/index.json`),
@@ -2175,7 +2191,7 @@
       // a protein index names its channels: they stand in for the gene count and names
       if (prot) { hvg.nGenes = hvg.nChannels; L.hvgGenes = hvg.channels; }
       L.hvg = hvg; L.pos = pos; L.prot = prot;
-    } catch (err) { if (seq === layerSeq && S.lasso === L) $("panelLasso").hidden = true; return; }
+    } catch (err) { if (seq === layerSeq && S.lasso === L) { L.ok = false; syncUmapUI(); } return; }
     $("lassoNote").textContent = prot
       ? `Uses the ${e.label} layer: the ${L.hvg.nChannels} markers of the section UMAP, each scaled as the whole ` +
         (L.hvg.normalize === "bg-asinh-v1" ? `slide was (background taken off, divided by its 99.5th percentile, asinh), `
@@ -2188,14 +2204,54 @@
     lassoAssign();
   }
 
-  function lassoSetTool(t) {
-    const L = S.lasso;
-    if (t && inUmap()) t = null;                 // shapes are drawn on the tissue, not on the UMAP
-    if (t) umapSetTool(null);                    // one drawing tool at a time
-    L.tool = t && L.tool !== t ? t : null;
-    $("lassoCircle").classList.toggle("on", L.tool === "circle");
-    $("lassoFree").classList.toggle("on", L.tool === "free");
-    $("drawPad").hidden = !L.tool;
+  // ---- the drawing toolbar (Draw a region): Box, Circle, Freehand and + ---------------------------
+  // One tool for every view. Drawn on the tissue it is a shape of Draw a region (or, on a layer Draw a region cannot
+  // run on, a selection of the bins); drawn on the whole-section UMAP it selects dots; in the UMAP of drawn shapes it
+  // selects that plot's dots. + (or Shift) adds to the selection instead of starting a new one. The tool stays on
+  // until its button is pressed again, Esc, ✓ Done drawing, or the view changes.
+  let drawTool = null, drawAdd = false;
+  const DRAW_BTN = { box: "selBox", circle: "lassoCircle", free: "lassoFree" };
+  function drawSetTool(t) {
+    drawTool = t && drawTool !== t ? t : null;
+    if (S.lasso) S.lasso.tool = drawTool;              // the tool on (read by the tests, as before)
+    if (S.umap) S.umap.tool = drawTool;
+    for (const [k, id] of Object.entries(DRAW_BTN)) {
+      const b = $(id); if (!b) continue;
+      b.classList.toggle("on", drawTool === k); b.setAttribute("aria-pressed", String(drawTool === k));
+    }
+    $("selPad").hidden = !drawTool; $("selSvg").innerHTML = "";
+  }
+  async function drawStartTool(t) {
+    const U = S.umap;
+    // a selection needs the bins' places on the slide (the UMAP's come with the UMAP view)
+    if (t && drawTool !== t && U && umapAvail() && !U.pos) {
+      try { U.pos = await umapPositions(); } catch (e) { status(`Could not load ${wd().bin} positions: ${e.message}`, true); return; }
+    }
+    drawSetTool(t);
+  }
+  function drawSetAdd(on) {
+    drawAdd = !!on;
+    $("drawAdd").classList.toggle("on", drawAdd); $("drawAdd").setAttribute("aria-pressed", String(drawAdd));
+  }
+  // a shape drawn on the tissue: pts in image pixels
+  function lassoAddShape(kind, pts) {
+    const L = S.lasso, id = L.next++;
+    L.shapes.push({ id, name: `Shape ${id}`, kind, pts, hex: LASSO_COLORS[(id - 1) % LASSO_COLORS.length], bins: 0, shared: 0, lost: 0 });
+    lassoShapesChanged();
+    requestRender();
+  }
+  // Draw a region shows when the layer can draw shapes (L.ok) or select bins (a section UMAP or its groups);
+  // what only shapes need (the list, Dots / Seed / Resolution, Run UMAP, saving them) only with L.ok
+  function syncDrawUI() {
+    const L = S.lasso, ok = !!(L && L.ok), sel = S.mode === "image" && !!S.umap && umapAvail();
+    const sec = $("panelLasso"), box = $("drawRegionBox"), run = $("lassoRunBox");
+    if (sec.hidden !== !(ok || sel)) sec.hidden = !(ok || sel);
+    if (box.hidden !== !ok) box.hidden = !ok;
+    if (run.hidden !== !ok) run.hidden = !ok;
+    const W = wd();
+    $("lassoFree").title = `Hold and draw around the ${W.bins} (Esc stops)`;
+    const U = S.umap;
+    $("lassoClear").disabled = !(L && L.shapes.length) && !(U && (U.sel || U.pick !== null || U.ctPick !== null)) && !lassoPickTxt();
   }
 
   const lassoRgb = (s) => hexToRgb255(s.hex);
@@ -2214,7 +2270,6 @@
   }
 
   // shape index per positions.bin row (LASSO_NONE = none); later shapes win overlaps.
-  // Unsigned on purpose: the deid gate reads the signed typed-array names as sample IDs.
   function lassoAssign() {
     const L = S.lasso;
     if (!L.pos) return;
@@ -2227,7 +2282,7 @@
         if (a[i] !== LASSO_NONE) { const o = L.shapes[a[i]]; o.bins--; o.lost++; s.shared++; }
         a[i] = si; s.bins++;
       };
-      // a shape that is a list of bins, not an outline (from Export shapes, or a saved file made when a selection
+      // a shape that is a list of bins, not an outline (from Load GeoJSON, or a saved file made when a selection
       // could be added as a shape): it can be any set of bins, scattered over the section
       if (s.rows) { for (const i of s.rows) if (i < n) take(i); return; }
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -2251,6 +2306,7 @@
     if (L.selShape !== null && L.selShape >= L.shapes.length) L.selShape = null;
     $("lassoPanel").hidden = true;
     lassoAssign();
+    syncUmapUI();                                    // the chip above the picture counts the shapes
   }
 
   // ---- two fingers on a drawing pad move the picture under it -------------------------------
@@ -2297,43 +2353,6 @@
     };
     pad.addEventListener("pointerup", up, true);
     pad.addEventListener("pointercancel", up, true);
-  }
-
-  function lassoPadEvents() {
-    const pad = $("drawPad");
-    padPinch(pad, () => { S.lasso.drawing = null; requestRender(); });
-    const world = (ev) => {
-      const r = $("viewport").getBoundingClientRect();
-      return deckgl.getViewports()[0].unproject([ev.clientX - r.left, ev.clientY - r.top]).slice(0, 2);
-    };
-    pad.addEventListener("pointerdown", (ev) => {
-      const L = S.lasso;
-      if (!L.tool || ev.button !== 0) return;
-      pad.setPointerCapture(ev.pointerId);
-      const p = world(ev);
-      L.drawing = { kind: L.tool, c: p, pts: [p], sx: ev.clientX, sy: ev.clientY, lx: ev.clientX, ly: ev.clientY };
-    });
-    pad.addEventListener("pointermove", (ev) => {
-      const D = S.lasso.drawing; if (!D) return;
-      const p = world(ev);
-      if (D.kind === "circle") D.pts = circlePts(D.c, Math.hypot(p[0] - D.c[0], p[1] - D.c[1]));
-      else if (Math.hypot(ev.clientX - D.lx, ev.clientY - D.ly) >= 3) { D.pts.push(p); D.lx = ev.clientX; D.ly = ev.clientY; }
-      requestRender();
-    });
-    const finish = (ev) => {
-      const L = S.lasso, D = L.drawing; if (!D) return;
-      L.drawing = null;
-      const big = Math.hypot(ev.clientX - D.sx, ev.clientY - D.sy) >= 4;
-      if ((D.kind === "circle" && big) || (D.kind === "free" && D.pts.length >= 3)) {
-        const id = L.next++;
-        L.shapes.push({ id, name: `Shape ${id}`, kind: D.kind, pts: D.pts, hex: LASSO_COLORS[(id - 1) % LASSO_COLORS.length],
-                        bins: 0, shared: 0, lost: 0 });
-        lassoShapesChanged();
-      }
-      requestRender();
-    };
-    pad.addEventListener("pointerup", finish);
-    pad.addEventListener("pointercancel", finish);
   }
 
   // Slide-side colours: each bin in its shape's colour; when a brush or a picked shape
@@ -2502,7 +2521,7 @@
     });
     const total = L.shapes.reduce((a, s) => a + s.bins, 0);
     if (!L.running && !R) {
-      let m = L.shapes.length ? `${total.toLocaleString()} bins inside the shapes.` : "Pick Circle or Freehand, then draw on the slide.";
+      let m = L.shapes.length ? `${total.toLocaleString()} bins inside the shapes.` : "";      // no shapes yet: the line under it says how to draw
       const qcOut = L.shapes.length ? binQcInShapes() : 0;
       if (qcOut) m += ` The QC filter leaves out ${qcOut.toLocaleString()} of them.`;
       if (total > LASSO_CAP) m += ` Over ${LASSO_CAP.toLocaleString()}: a seeded sample of ${LASSO_CAP.toLocaleString()} will be used` +
@@ -2521,6 +2540,7 @@
     if (window.SodaVolcano) window.SodaVolcano.refresh();
     if (window.SodaPlots) window.SodaPlots.refresh();
     if (window.SodaShapes) window.SodaShapes.refresh();
+    syncDrawUI();
   }
 
   // would a run of n bins go to fast mode? (lasso_worker.js decides, on the bins left after the UMI floor)
@@ -2866,16 +2886,17 @@
         if (i !== L.hover) { L.hover = i; requestRender(); renderLassoPanel(); }
       },
     });
-    // drag = select (a box, or a loop with the Lasso tool; Shift or "+" adds to what is
-    // selected); a click picks the point's shape or cluster; a click on nothing clears
+    // drag = select with the drawing toolbar's tool (a box unless Circle or Freehand is on; Shift or its "+" adds to
+    // what is selected); a click picks the point's shape or cluster; a click on nothing clears
     const host = $("lpHost"), box = $("lpBox"), svg = $("lpSvg");
     let start = null, path = null, add = false;
     const local = (ev) => { const r = host.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
-    const free = () => S.lasso.lpTool === "free";
+    const free = () => drawTool === "free";
+    const ring = (p) => circlePts(start, Math.hypot(p[0] - start[0], p[1] - start[1]));
     const clearDraw = () => { box.hidden = true; svg.innerHTML = ""; };
     host.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0 || !S.lasso.result || start) return;
-      start = local(ev); path = [start]; add = ev.shiftKey || !!S.lasso.lpAdd;
+      start = local(ev); path = [start]; add = ev.shiftKey || drawAdd;
       host.setPointerCapture(ev.pointerId);
     });
     // a second finger (a pinch, which the panel's own deck zooms) or the browser taking the touch over
@@ -2883,6 +2904,7 @@
     host.addEventListener("pointermove", (ev) => {
       if (!start) return;
       const p = local(ev);
+      if (drawTool === "circle") { path = ring(p); svg.innerHTML = `<polygon points="${path.map((x) => x.join(",")).join(" ")}" />`; return; }
       if (free()) {
         const q = path[path.length - 1];
         if (Math.hypot(p[0] - q[0], p[1] - q[1]) >= 3) path.push(p);
@@ -2895,7 +2917,7 @@
     });
     host.addEventListener("pointerup", (ev) => {
       if (!start) return;
-      const p = local(ev), s = start, L = S.lasso, R = L.result, loop = free() ? path : null;
+      const p = local(ev), s = start, L = S.lasso, R = L.result, loop = drawTool === "circle" ? ring(p) : free() ? path : null;
       start = null; path = null; clearDraw();
       if (!R) return;
       let far = 0; for (const q of loop || [p]) far = Math.max(far, Math.hypot(q[0] - s[0], q[1] - s[1]));
@@ -3047,7 +3069,7 @@
       `${I.method === "umap" ? `umap-js ${LASSO.umapJs}, ${I.nNeighbors || LASSO.nNeighbors} neighbours, min_dist ${LASSO.minDist}${I.init ? `, ${I.init.toUpperCase()} start` : ""}, ` : ""}seed ${R.seed}` +
       `${R.cluster ? ` · Leiden resolution ${R.resolution}${I.autoResolution ? " (auto)" : ""}, ${I.nClusters} clusters` +
         `${I.stability != null ? `, stability ${I.stability.toFixed(2)}` : ""}` : ""}. ` +
-      `Drag ${L.lpTool === "free" ? "a loop" : "a box"} to select (Shift or + adds) · click a point to pick its ${byCl ? "cluster" : "shape"} · ` +
+      `Drag ${drawTool === "free" ? "a loop" : drawTool === "circle" ? "a circle" : "a box"} to select (the Draw a region tool; Shift or + adds) · click a point to pick its ${byCl ? "cluster" : "shape"} · ` +
       `Show on slide (above the picture) frames the picked squares · scroll to zoom.`;
   }
 
@@ -3167,7 +3189,7 @@
     }
     const ownNotes = own && j.ownResults ? await own.restore(j.ownResults) : [];   // a Save JSON with your own results in it
     if (seq !== openSeq) return null;
-    const L = S.lasso, canDraw = !$("panelLasso").hidden;
+    const L = S.lasso, canDraw = !!L.ok;
     if (canDraw && Array.isArray(j.shapes)) {
       L.shapes = j.shapes.map((s, i) => ({ id: i + 1, name: s.name || `Shape ${i + 1}`, kind: s.kind || "free", pts: s.points || [],
                                            ...(Array.isArray(s.rows) ? { rows: Uint32Array.from(s.rows) } : {}),
@@ -3195,10 +3217,15 @@
 
   function lassoInit() {
     S.lasso = lassoBlank();
-    lassoPadEvents();
-    $("lassoCircle").onclick = () => lassoSetTool("circle");
-    $("lassoFree").onclick = () => lassoSetTool("free");
-    $("lassoClear").onclick = () => { S.lasso.shapes = []; S.lasso.next = 1; S.lasso.selShape = null; lassoShapesChanged(); };
+    drawPadEvents();
+    for (const [k, id] of Object.entries(DRAW_BTN)) $(id).onclick = () => drawStartTool(k);
+    $("drawAdd").onclick = () => drawSetAdd(!drawAdd);
+    // Clear: every shape and whatever is selected or highlighted
+    $("lassoClear").onclick = () => {
+      const L = S.lasso;
+      if (L.shapes.length) { L.shapes = []; L.next = 1; L.selShape = null; lassoShapesChanged(); }
+      umapClearSel();
+    };
     $("lassoRun").onclick = lassoRun;
     $("lpMkVs").onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (!v) return; S.lasso.mkVs = v; renderLassoPanel(); };
     $("lassoCancel").onclick = () => { lassoCancel(); buildLassoUI(); $("lassoMsg").textContent = "Cancelled."; };
@@ -3213,11 +3240,6 @@
       S.lasso.lpColor = c; S.lasso.selCluster = null; lassoRefresh();
     };
     $("lpClose").onclick = () => { $("lassoPanel").hidden = true; lassoClearPick(); };
-    $("lpTool").onclick = (e) => {
-      const t = e.target.dataset && e.target.dataset.t; if (!t) return;
-      S.lasso.lpTool = t; $("lpTool").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
-    };
-    $("lpAdd").onclick = () => { S.lasso.lpAdd = !S.lasso.lpAdd; $("lpAdd").classList.toggle("on", S.lasso.lpAdd); };
     // the panel's plot follows its box: side by side, the phone drawer, a resized window
     if (window.ResizeObserver) {
       let last = "";
@@ -3228,12 +3250,14 @@
         if (lpDeck && S.lasso && S.lasso.result) { lpDeck.setProps({ width: "100%", height: "100%" }); fitLassoPanel(); }
       }).observe($("lpHost"));
     }
+    // Esc: stops the drawing tool; else clears the selection, the highlighted cluster and a pick in the UMAP of drawn
+    // shapes (never the shapes: Clear does that)
     window.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !S.lasso) return;
-      if (S.lasso.tool) lassoSetTool(null);
-      else if (S.lasso.brush || S.lasso.selShape !== null || S.lasso.selCluster !== null) {
-        S.lasso.brush = null; S.lasso.selShape = null; S.lasso.selCluster = null; lassoRefresh(); buildLassoUI();
-      }
+      if (e.key !== "Escape") return;
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (drawTool) { drawSetTool(null); return; }
+      const U = S.umap;
+      if ((U && (U.sel || U.pick !== null || U.ctPick !== null)) || lassoPickTxt()) umapClearSel();
     });
     window.addEventListener("resize", () => { if (S.lasso && S.lasso.result) renderLassoPanel(); });
     // for testing from the console: restore shapes saved with Save JSON, without a file
@@ -3392,7 +3416,7 @@
   };
 
   function umapReset() {
-    if (S.umap) umapSetTool(null);
+    drawSetTool(null);
     S.umap = umapBlank();
     umapApplyViews();
     syncUmapUI();
@@ -3421,7 +3445,10 @@
           real ? S.src.json(`expr/${U.key}/umap/index.json`) : { clusterings: [], embedding: { source: mine ? "own" : "none" } },
           real && !mine ? S.src.buf(`expr/${U.key}/umap/coords.bin`) : null,
           U.pos ? U.pos : umapPositions()]);
-        const N = pos.length / 2, xy = mine ? R.emb : buf ? new Float32Array(buf) : new Float32Array(2 * N).fill(NaN);
+        const N = pos.length / 2;
+        if (buf && buf.byteLength !== 8 * N)
+          throw new Error(`umap/coords.bin is incomplete (${buf.byteLength.toLocaleString()} bytes; ${N.toLocaleString()} ${wd().bins} need ${(8 * N).toLocaleString()}). Upload the export folder again`);
+        const xy = mine ? R.emb : buf ? new Float32Array(buf) : new Float32Array(2 * N).fill(NaN);
         U.embOwn = mine;
         if (xy.length !== 2 * N) throw new Error(`coords.bin has ${xy.length / 2} rows, positions.bin ${N}`);
         let nEmb = 0;
@@ -3495,7 +3522,7 @@
   // Called when the expression layer changes: everything here belongs to one layer's bins.
   async function umapOnLayer() {
     const old = S.umap, was = old.view;
-    umapSetTool(null);
+    drawSetTool(null);
     const U = S.umap = umapBlank();
     U.colorBy = old.colorBy; U.tissueVs = was === "umap" ? old.tissueVs : S.viewState;
     if (umapAvail()) {
@@ -3580,8 +3607,7 @@
     }
     const from = U.view;
     if (from === "umap") U.umapVs = S.viewState; else U.tissueVs = S.viewState;
-    umapSetTool(null);
-    if (v === "umap") lassoSetTool(null);
+    drawSetTool(null);
     U.view = v;
     umapApplyViews();
     syncUmapUI();
@@ -3678,6 +3704,8 @@
       const f = lassoLitRows();
       if (f) return (r) => L.assign[r] !== LASSO_NONE && f(r, L.assign[r]);
     }
+    // shapes drawn on the tissue light their bins on the UMAP, as a drawing on the UMAP lights them on the tissue
+    if (where !== "tissue" && L && L.shapes.length && L.assign && L.assign.length * 2 === U.pos.length) return (r) => L.assign[r] !== LASSO_NONE;
     return null;
   }
 
@@ -4069,62 +4097,65 @@
     if (g) return showRowsOnSlide((r) => L.assign[r] !== LASSO_NONE && g(r, L.assign[r]), L.pos);
     return 0;
   }
-
-  // ---- box / freehand selection, in any view ---------------------------------------------
-  function umapSetTool(t) {
-    const U = S.umap; if (!U) return;
-    U.tool = t && U.tool !== t ? t : null;
-    if (U.tool && S.lasso && S.lasso.tool) lassoSetTool(null);
-    $("selBox").classList.toggle("on", U.tool === "box");
-    $("selFree").classList.toggle("on", U.tool === "free");
-    $("selPad").hidden = !U.tool; $("selSvg").innerHTML = "";
+  // the chip's Show on slide: what is lit (a selection, a cluster, a pick in the UMAP of drawn shapes), else the
+  // drawn shapes
+  function showOnSlide() {
+    if (showLitOnSlide()) return;
+    const L = S.lasso;
+    if (L && L.assign && L.pos && L.shapes.length) showRowsOnSlide((r) => L.assign[r] !== LASSO_NONE, L.pos);
   }
-  function umapSelEvents() {
+  // the chip with nothing selected: the shapes drawn, if any
+  function shapesTxt() {
+    const n = S.lasso ? S.lasso.shapes.length : 0;
+    return n ? `${n} shape${n === 1 ? "" : "s"} drawn` : "";
+  }
+
+  // ---- the drawing pad: Box, Circle or Freehand over any view (the toolbar is drawSetTool) ----------
+  // Over the tissue (the Tissue view, or the left / upper pane side by side) a drawing becomes a shape of Draw a
+  // region; on a layer Draw a region cannot run on, it selects the bins instead. Over the UMAP it selects dots.
+  function drawPadEvents() {
     const pad = $("selPad"), svg = $("selSvg");
     let D = null;
     const local = (ev) => { const r = pad.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
     const boxPts = (a, b) => [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
-    const outline = () => (D.kind === "box" ? (D.pts.length > 1 ? boxPts(D.pts[0], D.pts[1]) : []) : D.pts);
+    const outline = () => (D.kind === "box" ? (D.pts.length > 1 ? boxPts(D.pts[0], D.pts[1]) : [])
+      : D.kind === "circle" ? (D.r > 0 ? circlePts(D.pts[0], D.r) : []) : D.pts);
     const draw = () => { svg.innerHTML = D ? `<polygon points="${outline().map((p) => p.join(",")).join(" ")}" />` : ""; };
     padPinch(pad, () => { D = null; draw(); });
     pad.addEventListener("pointerdown", (ev) => {
-      const U = S.umap; if (!U.tool || ev.button !== 0) return;
+      if (!drawTool || ev.button !== 0) return;
       pad.setPointerCapture(ev.pointerId);
       const p = local(ev);
-      // side by side: the pane the drag starts in decides which layout is being selected
+      // side by side: the pane the drag starts in decides what is drawn on
       const vp = deckgl.getViewports().find((v) => p[0] >= v.x && p[0] < v.x + v.width && p[1] >= v.y && p[1] < v.y + v.height)
         || deckgl.getViewports()[0];
-      // no Shift on a phone: the "Add to the selection" box does the same
-      D = { kind: U.tool, pts: [p], add: ev.shiftKey || $("selAdd").checked, vp }; draw();
+      // no Shift on a phone: the toolbar's + does the same
+      D = { kind: drawTool, pts: [p], r: 0, add: ev.shiftKey || drawAdd, vp }; draw();
     });
     pad.addEventListener("pointermove", (ev) => {
       if (!D) return;
       const p = local(ev);
       if (D.kind === "box") D.pts[1] = p;
+      else if (D.kind === "circle") D.r = Math.hypot(p[0] - D.pts[0][0], p[1] - D.pts[0][1]);
       else { const q = D.pts[D.pts.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) >= 3) D.pts.push(p); }
       draw();
     });
     const finish = () => {
       if (!D) return;
-      const pts = outline(), add = D.add, vp = D.vp; D = null; svg.innerHTML = "";
+      const pts = outline(), add = D.add, vp = D.vp, kind = D.kind; D = null; svg.innerHTML = "";
       if (pts.length < 3) return;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-      if (x1 - x0 < 4 && y1 - y0 < 4) return;                    // a click, not a selection
+      if (x1 - x0 < 4 && y1 - y0 < 4) return;                    // a click, not a drawing
       const space = vp.id === "uside" || inUmap() ? "umap" : "tissue";
-      umapSelect(pts.map((p) => vp.unproject([p[0] - vp.x, p[1] - vp.y]).slice(0, 2)), add, space);
-      umapSetTool(null);                                          // one selection per click of the button
+      const world = pts.map((p) => vp.unproject([p[0] - vp.x, p[1] - vp.y]).slice(0, 2));
+      if (space === "tissue" && S.lasso && S.lasso.ok) lassoAddShape(kind, world);
+      else if (S.umap) umapSelect(world, add, space);
     };
     pad.addEventListener("pointerup", finish);
     pad.addEventListener("pointercancel", finish);
   }
-  async function umapStartTool(t) {
-    const U = S.umap;
-    if (!U.pos) {
-      try { U.pos = await umapPositions(); } catch (e) { status(`Could not load ${wd().bin} positions: ${e.message}`, true); return; }
-    }
-    umapSetTool(t);
-  }
+
   function umapSelect(poly, add, space) {
     const U = S.umap, src = space === "umap" ? U.uxy : U.pos;
     if (!src) return;
@@ -4448,25 +4479,28 @@
     const U = S.umap, ok = !!U && umapAvail();
     // no section UMAP: the bar above the picture still carries the chip for a pick in Draw a region's UMAP
     const lpOnly = !ok && S.mode !== "rna" ? lassoPickTxt() : "";
-    $("viewSwitch").hidden = !ok && !lpOnly; $("panelUmap").hidden = !ok;
-    const um = inUmap();
-    const why = "Shapes are drawn on the tissue: switch the view to Tissue or Side by side to draw one.";
-    $("lassoCircle").disabled = um; $("lassoFree").disabled = um;
-    $("lassoCircle").title = um ? why : "Drag from the centre outwards (Esc to stop)";
-    $("lassoFree").title = um ? why : `Hold and draw around the ${wd().bins} (Esc to stop)`;
+    $("viewSwitch").hidden = !ok && !lpOnly && !(S.mode !== "rna" && shapesTxt());
     $("sbsCaps").hidden = !ok || !umapSbs();
+    syncDrawUI();
     // groupings without an embedding (GeoMx ROIs): the Tissue / UMAP switch has nothing to switch to
     const noEmb = ok && umapNoEmb();
     for (const el of $("viewSwitch").querySelectorAll(".seg, .fly-play")) el.hidden = noEmb || !ok;
-    if (!ok) { $("selChip").hidden = !lpOnly; $("selChipTxt").textContent = lpOnly; return; }
+    const list = ok ? umapClusterings() : [];
+    const clOpt = $("colorBy").options[1], ctOpt = $("colorBy").options[2], ctOk = ok && umapCtAvail();      // older exports: no such option
+    clOpt.hidden = clOpt.disabled = !list.length;
+    ctOpt.hidden = !ctOk; ctOpt.disabled = !ctOk;
+    syncColourSection();
+    if (!ok) {
+      const t = lpOnly || shapesTxt();
+      $("selChip").hidden = !t; $("selChipTxt").textContent = t;
+      $("selChipClear").hidden = !lpOnly;            // drawn shapes alone: Clear in Draw a region removes them
+      $("rowRes").hidden = true; $("clusterTools").hidden = true; $("clusterLegend").innerHTML = ""; $("umapNote").textContent = "";
+      $("selMsg").textContent = S.lasso && S.lasso.ok ? `Draw on the slide: each drawing is a shape. Run UMAP makes a UMAP of the ${wd().bins} inside the shapes.` : "";
+      return;
+    }
     $("viewSwitch").querySelectorAll("button[data-v]").forEach((b) => b.classList.toggle("on", b.dataset.v === U.view));
     $("flyPlay").disabled = !!U.anim;
-    const list = umapClusterings();
-    $("colorBy").value = U.colorBy;
-    $("colorBy").options[1].disabled = !list.length;
-    $("colorBy").options[1].textContent = noEmb ? "Groups (annotation)" : list.some(clUser) ? "Clusters" : "Clusters (Leiden)";
-    const ctOpt = $("colorBy").options[2], ctOk = umapCtAvail();      // older exports: no such option
-    ctOpt.hidden = !ctOk; ctOpt.disabled = !ctOk;
+    clOpt.textContent = noEmb ? "Groups (annotation)" : list.some(clUser) ? "Clusters" : "Clusters (Leiden)";
     const resSel = $("clusterRes");
     const opts = list.map((c) => `<option value="${escHtml(clKey(c))}">${escHtml(clLabel(c))} · ${c.n} ${clUser(c) ? "groups" : "clusters"}</option>`).join("");
     if (resSel.dataset.opts !== opts) { resSel.innerHTML = opts; resSel.dataset.opts = opts; }
@@ -4493,14 +4527,18 @@
     const lpTxt = !has ? lassoPickTxt() : "";
     const selTxt = U.sel ? `${U.selN.toLocaleString()} ${U.selN === 1 ? W.bin : W.bins} selected` : U.pick !== null ? `${umapName(U.pick)} highlighted`
       : ctLit ? `${ctName(U.ctPick)} highlighted` : "";
+    const shapes = !!(S.lasso && S.lasso.ok);
     $("selMsg").textContent = U.sel
       ? `${selTxt}, lit in every view` + (U.uxy && U.selEmb < U.selN
         ? ` (${U.selEmb.toLocaleString()} of them are in the UMAP; the others ${prot ? "are low signal (rims, gaps)" : "have too few counts"}).` : ".")
       : U.pick !== null || ctLit ? `${selTxt} in every view.`
-      : noEmb ? `Highlight only: nothing is recalculated. Draw a box or a loop around ${W.bins} on the slide to light them up.`
-      : `Highlight only: nothing is recalculated. Draw a box or a loop around dots on the tissue or the UMAP, and the same ${W.bins} light up in the other view.`;
-    $("selChip").hidden = !has && !lpTxt;
-    $("selChipTxt").textContent = selTxt || lpTxt;
+      : noEmb ? (shapes ? `Draw on the slide: each drawing is a group of ${W.bins}.` : `Draw around ${W.bins} on the slide to light them up (nothing is recalculated).`)
+      : shapes ? `Pick Box, Circle or Freehand, then draw. On the slide, each drawing is a shape (Run UMAP makes a new UMAP of the ${W.bins} inside). On the UMAP, a drawing selects dots and lights the same ${W.bins} on the slide.`
+      : `Draw around dots on the tissue or the UMAP: the same ${W.bins} light up in the other view (nothing is recalculated).`;
+    const shTxt = !has && !lpTxt ? shapesTxt() : "";
+    $("selChip").hidden = !has && !lpTxt && !shTxt;
+    $("selChipTxt").textContent = selTxt || lpTxt || shTxt;
+    $("selChipClear").hidden = !has && !lpTxt;      // drawn shapes alone: Clear in Draw a region removes them
   }
 
   // Saved with Circle -> UMAP's JSON: which whole-section clustering and the names given to clusters (cell sets
@@ -4521,12 +4559,20 @@
 
   function umapInit() {
     S.umap = umapBlank();
-    umapSelEvents();
     $("viewSwitch").querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => umapSetView(b.dataset.v); });
     $("flyPlay").onclick = umapPlay;
+    // Colour bins by: one menu. Genes, clusters and cell types are drawn here; a value per bin, two genes and a
+    // gene set score by binpaint.js (its boxes show under the menu for the one picked)
     $("colorBy").onchange = async (e) => {
-      const U = S.umap;
-      U.colorBy = e.target.value;
+      const U = S.umap, v = e.target.value;
+      if (PAINT_MODES.includes(v)) {
+        if (U.colorBy !== "gene") { U.colorBy = "gene"; umapDirty(); }
+        if (paint) await paint.setMode(v);
+        syncUmapUI(); render();
+        return;
+      }
+      if (paint && paint.mode() !== "off") await paint.setMode("off");
+      U.colorBy = v;
       if (U.colorBy === "cluster" && !U.cl) {
         try { await umapSetRes(U.res); }
         catch (err) { status(`Could not load clusters: ${err.message}`, true); setTimeout(() => status(null), 5000); U.colorBy = "gene"; }
@@ -4543,16 +4589,8 @@
       syncUmapUI(); render();
     };
     $("clShowAll").onclick = () => { S.umap.hidden = new Set(); umapDirty(); syncUmapUI(); render(); };
-    $("selBox").onclick = () => umapStartTool("box");
-    $("selFree").onclick = () => umapStartTool("free");
     $("selChipClear").onclick = umapClearSel;
-    $("selChipShow").onclick = showLitOnSlide;
-    window.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !S.umap) return;
-      if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-      if (S.umap.tool) umapSetTool(null);
-      else if (S.umap.sel || S.umap.pick !== null || S.umap.ctPick !== null) umapClearSel();
-    });
+    $("selChipShow").onclick = showOnSlide;
     // side by side, the circle -> UMAP panel takes the lower half of the UMAP pane: re-lay
     // the panes whenever it opens or closes
     new MutationObserver(() => {
@@ -4643,7 +4681,7 @@
   const labelColor = (rgb) => liftTo(rgb, LABEL_MIN_Y);
 
 
-  // Viridis, 16 anchors interpolated to 256. FIVE Atlas offers five maps; one is
+  // Viridis, 16 anchors interpolated to 256. One colour map is
   // enough here, and viridis is the one to keep - perceptually uniform and readable
   // to color-blind viewers, which turbo and the rest are not.
   const RAMP = (stops) => {
@@ -4749,7 +4787,7 @@
       return t / ((2 * r + 1) * (2 * r + 1));
     };
 
-    // Positions placed by hand in content/label_editor.html win outright. No solver
+    // Positions placed by hand (labelPositions in datasets.json or config.js) win outright. No solver
     // gets this as right as someone looking at the plot, and once a figure is settled
     // it should not move because the heuristic was retuned.
     const fixed = dsSettings(S.dsId).labelPositions || (cfg.labelPositions && cfg.labelPositions[S.dsId]) || {};
@@ -5226,6 +5264,30 @@
       window.dispatchEvent(new CustomEvent("soda:opened", { detail: { id } }));   // viewlink.js, compare.js
     }
   }
+  // The keys of manifest.json the page cannot open a dataset without: the first one missing (as "image.levels",
+  // "channel 2's window" ...), or "" when all are there. A single-cell RNA-seq manifest has no image.
+  function manifestProblem(m) {
+    if (!m || typeof m !== "object" || Array.isArray(m)) return "content";
+    if (m.kind === "rnaseq") return "";
+    const im = m.image, num = (v) => typeof v === "number" && Number.isFinite(v);
+    if (!im || typeof im !== "object") return "image";
+    for (const k of ["width", "height", "levels"]) if (!num(im[k]) || im[k] < 1) return `image.${k}`;
+    if (!Array.isArray(im.channels) || !im.channels.length) return "image.channels";
+    for (let i = 0; i < im.channels.length; i++) {
+      const c = im.channels[i] || {};
+      if (typeof c.name !== "string") return `channel ${i + 1}'s name`;
+      if (typeof c.color !== "string" || !/^#?[0-9a-f]{6}$/i.test(c.color)) return `channel ${i + 1}'s color`;
+      if (!Array.isArray(c.window) || c.window.length < 2 || !num(c.window[0]) || !num(c.window[1])) return `channel ${i + 1}'s window`;
+    }
+    if (m.expr !== undefined && m.expr !== null && !Array.isArray(m.expr)) return "expr";
+    for (let i = 0; i < (m.expr || []).length; i++) {
+      const e = m.expr[i] || {};
+      if (typeof e.key !== "string" || !e.key) return `expr[${i}].key`;
+      if (!num(e.nBins)) return `expr[${i}].nBins (layer ${e.key})`;
+      if (!num(e.nGenes)) return `expr[${i}].nGenes (layer ${e.key})`;
+    }
+    return "";
+  }
   async function openDatasetNow(id) {
     if (dsPicker) dsPicker.setValue(id);           // whoever asked (the picker, ?ds=, the console): the picker shows it
     // This open is now the only one that counts (see liveSource): the one before it stops at
@@ -5271,6 +5333,8 @@
       return;
     }
     if (stale()) return;
+    const missing = manifestProblem(S.m);
+    if (missing) { S.m = null; status(`manifest.json of ${id} is incomplete (no ${missing}). Prepare it again.`, true); return; }
     if (S.m.kind === "rnaseq") {
       await openRna();
       if (stale()) return;
@@ -5485,6 +5549,18 @@
 
   // ---- Colour by a value (binpaint.js): what it needs from here ---------------------------------------
   let paint = null;
+  // the Colour bins by choices binpaint.js draws (the menu's other choices are drawn here)
+  const PAINT_MODES = ["value", "pair", "set"];
+  // Colour and clusters shows with a section UMAP or its groups, or when binpaint.js can colour this layer (a layer
+  // with no UMAP); the menu shows what colours the bins: a colouring by cluster or cell type wins over binpaint's
+  function syncColourSection() {
+    const ok = !!S.umap && umapAvail(), paintOk = !!(paint && S.mode !== "rna" && paint.available());
+    const h = !ok && !paintOk;
+    if ($("panelUmap").hidden !== h) $("panelUmap").hidden = h;
+    const U = S.umap, pm = paint ? paint.mode() : "off";
+    const v = pm !== "off" && (!U || U.colorBy === "gene") ? pm : U ? U.colorBy : "gene";
+    if ($("colorBy").value !== v) $("colorBy").value = v;
+  }
   const dotRadius = () => { const e = currentExpr(); return Math.max(0.5, (e && e.spotDiameterPx ? e.spotDiameterPx / 2 : 4) * S.pointScale); };
   function paintInit() {
     if (!window.SodaPaint) return;
@@ -5492,7 +5568,9 @@
       state: () => S, words: wd, layerKey: () => S.exprKey, positions: umapPositions,
       ScatterplotLayer, NORMAL, render: requestRender,
       lut: () => PALETTES.viridis, rampCss: () => rampCss("viridis"),
-      overridden: () => umapByCat(),
+      // the menu shows clusters or cell types (they win over binpaint's colouring while they are picked)
+      overridden: () => !!(S.umap && S.umap.colorBy !== "gene"),
+      changed: () => syncColourSection(),
       // genes: the layer's list and one gene's values, always through the source object
       geneIndex: () => S.geneIndex || [], gene: (name) => S.src.gene(S.exprKey, name), isProt,
       // gene set scores: the layer's manifest entry, the source (its own marker list) and the page's list
@@ -5633,7 +5711,7 @@
     if (window.SodaViewLink) window.SodaViewLink.init(share);
     if (window.SodaCompare) window.SodaCompare.init(share);
     // readers who used the old offline use (removed in 0.10.0): sw.js removes that service worker and its caches
-    try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.update())); } catch (e) { /* none */ }
+    try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.update().catch(() => {}))).catch(() => {}); } catch (e) { /* none */ }
     const cfgSets = cfg.datasets || {};
     S.datasets = Object.keys(cfgSets).map((id) => ({ id, label: cfgSets[id].label || id,
       group: cfgSets[id].group, base: cfgSets[id].base, tags: cfgSets[id].tags }));
@@ -5642,11 +5720,18 @@
       S.datasets.push({ id: params.get("ds"), label: `${params.get("ds")} (local export)` });
     let dataTitle = "", dataByline = "", dataPaper = "", dataDefault = "";
     if (DATA && DATA.error) { status(`Cannot open the data link: ${DATA.error}.`, true); return; }
+    // a cloud drive's share link (Box, Google Drive, Dropbox, OneDrive, SharePoint) opens a web page, never the files
+    if (DATA && SHARE_HOST.test(new URL(DATA.root).hostname)) {
+      status("This is a share link (a web page), not a storage folder. Use the folder's web address from your cloud storage.", true);
+      return;
+    }
     if (DATA) {                                     // ?data=: that folder's datasets replace config.js's
       const at = (id) => ({ base: `${DATA.root}${encodeURIComponent(id)}/`, qs: DATA.qs });
       const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
       try {
         const cat = await getJSON(`${DATA.root}datasets.json${DATA.qs}`);
+        // an empty file, the word null or a list: not a datasets.json (a sign-in page fails JSON.parse above)
+        if (!cat || typeof cat !== "object" || Array.isArray(cat)) throw new SyntaxError("not a datasets.json");
         S.datasets = (Array.isArray(cat.datasets) ? cat.datasets : []).filter((d) => d && d.id).map((d) => ({
           id: String(d.id), label: String(d.label || d.id), group: d.group ? String(d.group) : undefined,
           tags: folderTags(d.tags), settings: folderSettings(d), ...at(String(d.id)) }));
@@ -5669,7 +5754,9 @@
         }
         else if (ds && /^404 /.test(e.message)) S.datasets = [{ id: ds, label: ds, ...at(ds) }];   // no list, one named set
         else {
-          status(/^404 /.test(e.message)
+          status(e instanceof SyntaxError
+            ? `datasets.json in ${DATA.root} is damaged or not JSON (an empty file, or a sign-in page). Save it again.`
+            : /^404 /.test(e.message)
             ? `No datasets.json in ${DATA.root}. SODA's Prepare tab writes it when "Also add it to the list of datasets" is ticked (with Python: run catalog.py on the export folder); upload it next to the dataset folders. Or link to one dataset's own folder, or check the link.`
             : /^40[13] /.test(e.message)
             ? `${DATA.root} is not readable (${e.message.slice(0, 3)}). The folder must allow public reading, or the link must carry a read pass.`
@@ -5887,7 +5974,10 @@
     if (!S.datasets.length) {
       // (a data folder with an empty list already stopped above, at datasets.json)
       // nothing named at all: site.js's calm "No data connected yet" panel (with localdata.js's "Open a folder
-      // on this computer" under it); the line below if it has none
+      // on this computer" under it); the line below if it has none. A config.js that did not run, or whose data is
+      // not a web address in quotes, is the site owner's mistake to fix: say so instead of "No data connected yet".
+      const cfgBad = !DATA && configProblem();
+      if (cfgBad) { status(cfgBad, true); return; }
       if (!DATA && window.SodaSite && typeof window.SodaSite.showNoData === "function" && window.SodaSite.showNoData()) {
         if (window.SodaLocal) window.SodaLocal.decorate($("sodaNoData"));
         return;
@@ -5947,7 +6037,7 @@
   // styles.css). A pad going up with the controls sheet at full height also drops the sheet
   // to its strip, as the map is then too small to draw on.
   function touchInit() {
-    const done = $("drawDone"), pads = [$("drawPad"), $("selPad")].filter(Boolean), handle = $("sheetHandle");
+    const done = $("drawDone"), pads = [$("selPad")], handle = $("sheetHandle");
     const sync = () => {
       const was = done.hidden;
       done.hidden = pads.every((p) => p.hidden);
@@ -5956,7 +6046,7 @@
     };
     const mo = new MutationObserver(sync);
     for (const p of pads) mo.observe(p, { attributes: true, attributeFilter: ["hidden"] });
-    done.onclick = () => { lassoSetTool(null); umapSetTool(null); };
+    done.onclick = () => drawSetTool(null);
     // A phone freezes a page it hides (another app, the screen locked anyway): the screen lock is
     // dropped and a running UMAP waits. Coming back, take the lock again and say why it took longer.
     let hiddenRun = false;

@@ -41,28 +41,24 @@
       help: "The picture under everything else. Image opacity: how much of it shows; at 0 the image is off (the stain settings stay). Stains: tick one to show it, click its colour to change it, and drag the two handles under its histogram to set the darkest and the brightest value shown. The γ button opens two more settings for that stain: Gamma (below 1 brightens faint signal, above 1 darkens it; 1 changes nothing, a double-click puts it back) and Colours (its own colour, or grey, viridis or magma from dark to bright, best for one stain on its own). reset puts all of these back. Type in the filter to shorten a long list. An H&E image has no stains to pick: Image opacity is its one control." },
     panelGenes: { more: ["geneOpacity", "pointScale", "cellNuclei"],
       help: "Pick the layer, then search a gene and press Enter (or click a hit) to draw it on the slide. Each gene on show gets a colour and a slider for the range of values drawn. View: Normal draws each bin as it is, Density adds up neighbours so busy areas stand out. Cell shapes (segmented cells that came with their boundaries): Outlines draws every cell's own outline once you zoom in, Dots keeps the dots. More options: opacity, point size and the nucleus outlines." },
-    panelPaint: {
-      help: "Colours every bin by one number, or by two genes, instead of by the genes picked above. A value per bin: pick the value (total counts, genes detected, % mitochondrial and whatever else the export measured per bin, such as a GeoMx ROI's Q3 normalisation factor). The colours run along viridis from the From value (dark) to the to value (yellow); Auto sets them to the 1st and 99th percentile, and Log spreads out values that pile up at the low end. Hover or tap a bin to read its value. Two genes: type a gene in A and in B and press Enter; a bin counts as having a gene when its value is above that gene's number (empty: above 0, that is found at all; for markers, above the median square). Both / one only colours each bin by which of the two it has (yellow both, red A only, green B only) and counts them; Blend adds red for A to green for B, brighter for more, so bins high in both turn yellow. Bins with neither are not drawn. Gene set score: type or paste a list of genes (spaces, commas or new lines between them) and press Score or Ctrl+Enter, or pick a cell type to use its marker genes (the dataset's own list first, then SODA's generic one). Each bin's score is the mean, over the listed genes the layer has, of its normalised value: log1p(10,000 × count / the bin's total count) for sequencing bins and cells, log1p(count / Q3 factor) for GeoMx ROIs, and for markers the marker scaled from its 1st to its 99th percentile square. It is a plain mean, not a module score with control genes. Genes the layer does not have are left out and named under the list. The colours and From / to work as for a value. The legend on the map and in Save image says what the colours mean. Colour bins by cluster (Clusters, Analyze tab) wins over this while it is on." },
     panelMolecules: { more: ["molSize", "molOpacity"],
       help: "Every decoded molecule of the genes picked here, one dot each, one colour per gene. Zoomed out only a share of the dots is drawn; zoom in to see them all. More options: dot size and opacity." },
     panelOverlays: { help: "Outlines that came with the dataset (regions, cells, ROIs), drawn over the picture. Tick one to show it; hover an outline to read its name." },
     panelRna: { more: ["rnaBin", "rnaPointSize"], moreAt: "end",
       help: "Each dot is a cell, placed by the UMAP that came with the data and coloured by its cluster. Add a gene to get one small UMAP per gene, coloured by how much of it each cell has. View: Normal draws the cells, Density a smoothed map. More options: bin size (Density) and point size." },
     panelUmap: { notes: ["umapNote"],
-      help: "Colour the bins by the genes picked in View, by cluster, or by suggested cell type. Click a cluster in the list to light it in every view; the pencil renames it and the tick box hides it. Box and Freehand select bins by drawing around them, on the tissue or on the UMAP. What is selected or highlighted is named above the picture, beside Tissue / Side by side / UMAP, with Show on slide (frame it on the tissue) and Clear selection (or press Esc)." },
+      help: "Colour bins by: one menu for every way to colour the bins; what the choice needs appears under it. Genes: the genes picked in View. Clusters: pick the clustering; click a cluster in the list to light it in every view (named above the picture, with Show on slide and Clear selection, or press Esc); the pencil renames it and the tick box hides it. Suggested cell type: the type each cluster's marker genes suggest. A value per bin: pick the value (total counts, genes detected, % mitochondrial and whatever else the export measured per bin, such as a GeoMx ROI's Q3 normalisation factor); the colours run along viridis from the From value (dark) to the to value (yellow); Auto sets them to the 1st and 99th percentile, and Log spreads out values that pile up at the low end. Two genes: type a gene in A and in B and press Enter; a bin counts as having a gene when its value is above that gene's number (empty: above 0, that is found at all; for markers, above the median square). Both / one only colours each bin by which of the two it has and counts them; Blend adds A's colour to B's, brighter for more. Bins with neither are not drawn. Gene set score: type or paste a list of genes (spaces, commas or new lines between them) and press Score or Ctrl+Enter, or pick a cell type to use its marker genes. Each bin's score is the mean, over the listed genes the layer has, of its normalised value: log1p(10,000 × count / the bin's total count) for sequencing bins and cells, log1p(count / Q3 factor) for GeoMx ROIs, and for markers the marker scaled from its 1st to its 99th percentile square. It is a plain mean, not a module score with control genes. Genes the layer does not have are left out and named under the list. Hover or tap a bin to read its value; the legend on the map and in Save image says what the colours mean." },
     panelOwn: {
-      help: "Load results you already have for these bins, with no new export: a CSV or TSV (also .gz) with one row per bin, a barcode or cell id column, and any of a UMAP (two columns such as UMAP_1, UMAP_2), groupings (seurat_clusters, leiden, cell_type, sample …), numbers (scores, QC) and a colour per group (a column named like cell_type_color with #rrggbb). Press Load your own results or drop the file anywhere on the page. The file is read in this browser and never uploaded. Each column's use is guessed from its name and values; change it in the table (a colour list in the order of the groups, as scanpy keeps it, can be pasted under a grouping). The rows are matched to the bins by id, also with a -1 style ending or a sample prefix that differs; the share matched is shown, and unmatched rows are counted, never listed. The groupings then appear under Clustering in the Clusters section (colours on the tissue and the UMAP, names, volcano and plots), the numbers in View, Colour by a value, and the UMAP in the Tissue / UMAP switch (UMAP shown picks yours or SODA's). Matching needs the export's barcode list (prepare.py ids adds it). Save JSON can keep the matched table (its size is shown first); a link to the view keeps only a fingerprint of the file and asks for the same file. How to write the file from Seurat or scanpy: docs/ADVANCED.md." },
+      help: "Load results you already have for these bins, with no new export: a CSV or TSV (also .gz) with one row per bin, a barcode or cell id column, and any of a UMAP (two columns such as UMAP_1, UMAP_2), groupings (seurat_clusters, leiden, cell_type, sample …), numbers (scores, QC) and a colour per group (a column named like cell_type_color with #rrggbb). Press Load your own results or drop the file anywhere on the page. The file is read in this browser and never uploaded. Each column's use is guessed from its name and values; change it in the table (a colour list in the order of the groups, as scanpy keeps it, can be pasted under a grouping). The rows are matched to the bins by id, also with a -1 style ending or a sample prefix that differs; the share matched is shown, and unmatched rows are counted, never listed. The groupings then appear under Clustering in the Clusters section (colours on the tissue and the UMAP, names, volcano and plots), the numbers in View, Colour by a value, and the UMAP in the Tissue / UMAP switch (UMAP shown picks yours or SODA's). Matching needs the export's barcode list (an export has one by default; if not, prepare the dataset again: in the Prepare tab, or with prepare.py export). Save JSON can keep the matched table (its size is shown first); a link to the view keeps only a fingerprint of the file and asks for the same file. How to write the file from Seurat or scanpy: docs/ADVANCED.md." },
     panelBinQc: { more: ["bqGrey"], moreAt: "end", notes: ["bqNote"],
       help: "One histogram per measure (counts, genes detected, % mitochondrial). Move a slider or type a number to set a minimum or a maximum: bins outside are removed." },
     panelLasso: { more: ["lassoMode", "lassoSeed", "lassoRes"], notes: ["lassoNote"],
-      help: "Pick Circle or Freehand and draw one or more shapes on the slide (Esc stops drawing). Run UMAP makes a new UMAP and clusters from only the bins inside the shapes. More options: Dots (one per bin, or one per shape with its bins added up), Seed (the same seed gives the same picture), Resolution (auto, or a number: higher gives more, smaller clusters; 0 = no clusters)." },
-    panelShapes: {
-      help: "Save GeoJSON writes the Draw a region shapes (the ticked ones, or all) in the image's full-resolution pixels, with the pixel size in µm: an outline as a polygon, a selection as the centres of its bins. Load GeoJSON adds polygons from such a file; one from QuPath lines up only if QuPath opened the same full-resolution image (same crop, flip and scale). Save barcodes writes one row per bin inside the shapes with its barcode or cell id, its position and its shape; it needs the export's barcode lists, which prepare.py export writes by default (not with --no-ids)." },
+      help: "Pick Box, Circle or Freehand and draw. On the slide each drawing is a shape (draw as many as you like); on the UMAP, or on the UMAP of drawn shapes, a drawing selects dots and lights the same bins on the slide. + (or Shift) adds to the selection instead of starting a new one. Esc (on a phone: Done drawing) stops drawing. Run UMAP makes a new UMAP and clusters from only the bins inside the shapes. Clear removes the shapes and the selection. Above the picture, the chip names what is drawn or selected, and its Show on slide frames it. Save the shapes and the result in Share, Save and load. More options: Dots (one per bin, or one per shape with its bins added up), Seed (the same seed gives the same picture), Resolution (auto, or a number: higher gives more, smaller clusters; 0 = no clusters)." },
     panelVolcano: { more: ["vcTest", "vcMinPct", "vcExtra"],
       help: "Compares two groups of bins gene by gene: a drawn shape, a cluster, or the rest of the section. Genes to the right are higher in A, to the left higher in B; click a dot to draw that gene on the slide. × closes the plot; while nothing has changed the button reads Show volcano and brings it back without running again. More options: the test (Wilcoxon rank-sum or Welch's t), the smallest share of bins a gene must be counted in to be tested, and extra genes to test by name." },
     panelPlots: { more: ["plTop"], moreAt: { before: "plRun" },
       help: "Draws genes across groups (clusters, drawn shapes, regions or annotations) as a heatmap, a dot plot or violins. Pick the grouping, type gene names or let it take each group's top marker genes (how many: More options), then Draw plots. + shown genes adds the genes now on the picture. × closes the plots; while nothing has changed the button reads Show plots and brings them back without drawing again." },
-    panelSave: { help: "Save JSON writes a file with the drawn shapes, the layer, the UMAP settings, the clustering on show with your cluster names, and the quality filter. Load JSON reads such a file and runs it again. Copy link to this view copies an address that opens this dataset as it looks now: position and zoom, layer, genes, stains, colours, clusters, the quality filter and the open tab. Drawn shapes too big for a link are left out, and it says so. Save JSON keeps the same view in a file." },
+    panelSave: { help: "Save JSON writes a file with the drawn shapes, the layer, the UMAP settings (seed included), the clustering on show with your cluster names, and the quality filter. Load JSON reads such a file and runs it again. Save CSV writes the UMAP of drawn shapes: one row per bin with its shape, its place in that UMAP and its cluster. Shapes: tick some to save only those (none ticked: all). Save GeoJSON writes the drawn shapes in the image's full-resolution pixels, with the pixel size in µm: an outline as a polygon, a selection as the centres of its bins. Load GeoJSON adds polygons from such a file; one from QuPath lines up only if QuPath opened the same full-resolution image (same crop, flip and scale). Save barcodes writes one row per bin inside the shapes with its barcode or cell id, its position and its shape; it needs the export's barcode lists, which an export writes by default. Copy link to this view copies an address that opens this dataset as it looks now: position and zoom, layer, genes, stains, colours, clusters, the quality filter and the open tab. Drawn shapes too big for a link are left out, and it says so. Save JSON keeps the same view in a file." },
     panelImage: { more: ["snapBar", "snapName"], moreAt: "end",
       help: "Saves the map as it is on screen (Tissue, UMAP or Side by side) as a PNG file, with a legend of the colours on show, the scale bar and the dataset's name. 1x is the screen's own pixels; 2x and 4x draw the same view again with more pixels and finer image tiles, which takes a moment while the tiles load. Panels over the map (volcano, plots) are not in the picture: they have their own Save buttons. The camera beside Fit saves with these settings." },
     panelCompare: { help: "Opens another dataset in a second window beside this one. While Link views is on, moving or zooming one window moves the others to the same place at the same scale (in µm). Link from here keeps what each window shows now as the same place; Line up centres matches the middle of each picture. Views are not rotated. The windows share this computer's memory for image tiles. On a phone or tablet the dataset opens in a new tab, not linked." },   // compare.js builds the section
@@ -72,13 +68,12 @@
   };
   const ORDER = {
     view: ["panelChannels", "panelGenes", "panelMolecules", "panelOverlays", "panelRna"],
-    analyze: ["panelUmap", "panelLasso", "panelShapes", "panelVolcano", "panelPlots"],
+    analyze: ["panelUmap", "panelLasso", "panelVolcano", "panelPlots"],
     share: ["panelImage", "panelSave", "panelCompare", "panelDataset", "panelHelp"],
     prepare: ["panelPrepare"],
   };
   // the sections few people need: behind one "More options" at the end of their tab, in this order
   const MORE = {
-    view: ["panelPaint"],
     analyze: ["panelOwn", "panelBinQc"],
   };
 
@@ -178,19 +173,21 @@
       help.insertBefore(about, h ? h.nextSibling : help.firstChild);
     }
 
-    // Save and load: Save JSON and Load JSON leave the Draw a region panel; "Copy link" is wired by viewlink.js
-    // (Copy link to this view)
-    const lasso = $("panelLasso");
+    // Save and load, every file in one place: Save JSON, Load JSON and Save CSV leave the Draw a region panel,
+    // selections.js puts the shapes' GeoJSON and barcodes in saveShapesBox; "Copy link" is wired by viewlink.js
+    // (Copy link to this view). What saves shapes shows only on a layer Draw a region runs on.
+    const region = $("drawRegionBox");
     const save = newSection("panelSave", "share", "Save and load");
     const jsonRow = el("div", "btnrow", "saveJsonRow"), linkRow = el("div", "btnrow"), msg = el("div", "meta save-msg", "saveMsg");
-    for (const id of ["lassoSaveJson", "lassoLoadBtn", "lassoLoad"]) if ($(id)) jsonRow.appendChild($(id));
+    for (const id of ["lassoSaveJson", "lassoLoadBtn", "lassoLoad", "lassoSaveCsv"]) if ($(id)) jsonRow.appendChild($(id));
+    const shapesBox = el("div", "save-shapes", "saveShapesBox");
     const copy = el("button", "", "btnCopyLink");
     copy.type = "button"; copy.textContent = "Copy link";
     linkRow.appendChild(copy);
     msg.setAttribute("role", "status");
-    save.append(jsonRow, linkRow, msg);
+    save.append(jsonRow, shapesBox, linkRow, msg);
     side.appendChild(save);
-    if (lasso) mirror(jsonRow, lasso);
+    if (region) { mirror(jsonRow, region); mirror(shapesBox, region); }
 
     // every section into its tab, in the tab's order; then its heading and body
     for (const tab of TABS) {
@@ -447,7 +444,7 @@
   }
   // a state that lasts (not a one-off change): marked for as long as it holds and its section is out of sight
   const standing = (id) => (id === "panelLasso" && up("bqStale") && up("panelBinQc") ? "warn" : null);   // the result on show was made before the quality filter changed
-  const toolOn = (tab) => (tab === "analyze" ? ["lassoCircle", "lassoFree", "selBox", "selFree"] : []).some((id) => $(id) && $(id).classList.contains("on"));
+  const toolOn = (tab) => (tab === "analyze" ? ["selBox", "lassoCircle", "lassoFree"] : []).some((id) => $(id) && $(id).classList.contains("on"));
   function paintFlags() {
     for (const tab of TABS) {
       let kind = null;
@@ -536,7 +533,6 @@
       return o && +o.value <= 0 ? "image off" : "image on";
     },
     panelGenes: () => names("geneList", "none picked"),
-    panelPaint: () => (window.SodaPaint ? window.SodaPaint.summary() : ""),
     panelMolecules: () => names("molList", "none picked"),
     panelOverlays() { const n = $("overlayList") ? $("overlayList").querySelectorAll("input[type=checkbox]:checked").length : 0; return n ? `${n} on` : "off"; },
     panelRna: () => names("rnaGeneList", "clusters, no gene picked"),
@@ -544,7 +540,8 @@
       const by = $("colorBy"); if (!by) return "";
       const sel = up("selChip") ? txt("selChipTxt") : "";
       let t;
-      if (by.value === "cluster") { const o = $("clusterRes") && $("clusterRes").selectedOptions[0]; t = o ? o.textContent.split(" · ")[0] : "clusters"; }
+      if (["value", "pair", "set"].includes(by.value)) t = window.SodaPaint ? window.SodaPaint.summary() : "";
+      else if (by.value === "cluster") { const o = $("clusterRes") && $("clusterRes").selectedOptions[0]; t = o ? o.textContent.split(" · ")[0] : "clusters"; }
       else if (by.value === "celltype") t = "suggested cell types";
       else t = `by ${(by.options[0] ? by.options[0].textContent : "genes").split(" ")[0].toLowerCase()}`;
       return sel ? `${t} · ${sel}` : t;
@@ -554,7 +551,6 @@
       const n = $("lassoShapes") ? $("lassoShapes").querySelectorAll(".lshape").length : 0;
       return (n ? plural(n, "shape") : "no shapes") + (up("lassoCancel") ? " · running…" : toolOn("analyze") ? " · drawing…" : "");
     },
-    panelShapes() { const n = $("shPick") ? $("shPick").querySelectorAll("input:checked").length : 0; return n ? `${n} ticked` : ""; },
     panelVolcano() {
       if (up("vcCancel")) return "running…";
       const t = txt("vcTitle"), has = !!(window.SodaVolcano && window.SodaVolcano.result) || up("volcanoPanel");
@@ -639,7 +635,7 @@
           if (after && after.parentElement === tabBox.analyze) after.after(sec); else tabBox.analyze.insertBefore(sec, tabBox.analyze.firstChild);
         }
         sec.appendChild(node);
-        mirror(sec, node, $("panelLasso"));
+        mirror(sec, node, $("panelLasso"), $("drawRegionBox"));
         wrap(sec);
         watchRun("vcCancel", "panelVolcano"); watchMsg("vcMsg", "panelVolcano");
       } else if (node.matches && node.matches("section.panel")) {

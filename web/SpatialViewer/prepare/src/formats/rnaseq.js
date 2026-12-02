@@ -20,9 +20,9 @@
 // budgetBytes, else per-gene-range buckets in the scratch store (OPFS), so a 10^9-entry .h5ad needs ~ the
 // budget in RAM plus 8 B/entry of scratch.
 //
-// Not ported (docs/DECISIONS.md): deid.* (sample-ID replacement of labels, column names and values). With
-// deid as the identity the output is byte-identical to the reference except the float32 log1p (see
-// log1pF32 in src/expr/num.js: numpy uses the C library's log1pf; this uses the correctly rounded value).
+// Labels, column names and values pass through as they are. The output is byte-identical to the reference except
+// the float32 log1p (see log1pF32 in src/expr/num.js: numpy uses the C library's log1pf; this uses the correctly
+// rounded value).
 //
 // Hooks: hooks.embedding({ nCells, genes, rows }) -> Float32Array(2n) | null, called only when the input
 // has no embedding (rnaseq.py stops with an error there; src/analysis could compute a UMAP instead).
@@ -101,7 +101,7 @@ function safeMax(vals, a = 0, b = vals.length) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// obs columns (rnaseq.write_obs, deid as the identity)
+// obs columns (rnaseq.write_obs)
 const DIGITS = /^-?[0-9]+$/;
 function catKey(c) { const s = c.replace(/^-+/, ''); return /^[0-9]+$/.test(s) && DIGITS.test(c) ? BigInt(c) : null; }
 function sortCats(cats) {

@@ -69,13 +69,19 @@ export async function tileInProcess(src, planOpts, sink, { grid = null, signal, 
   const geom = grid ? gridGeometry({ width: plan.width, height: plan.height, pixelSizeUm: plan.pixelSizeUm, gridUm: grid.gridUm }) : null;
   const total = plan.tilesPerChannel * plan.nchannels;
   const results = [], gridResults = [], floatScales = [];
-  for (let c = 0; c < plan.nchannels; c++) {
+  const nch = plan.nchannels;
+  // as web/pool.js: with a stats pass, `measured` channels and `overall` (stats 30 %, tiles 70 %) show that pass too
+  const report = (done, measured, c) => onProgress?.(plan.needsStatsPass
+    ? { step: 'tiles', done, total, channel: c, measured, channels: nch, overall: 0.3 * (measured / nch) + 0.7 * (total ? done / total : 0) }
+    : { step: 'tiles', done, total, channel: c });
+  for (let c = 0; c < nch; c++) {
     const base = c * plan.tilesPerChannel;
-    const stats = plan.needsStatsPass ? await channelStats(src, c, plan, { signal }) : null;
+    const stats = plan.needsStatsPass ? await channelStats(src, c, plan, { signal,
+      onProgress: (p) => { if (p && p.phase === 'stats' && p.tilesTotal) report(base, c + Math.min(0.99, p.tilesDone / p.tilesTotal), c); } }) : null;
     const acc = geom ? new GridChannelAccumulator(geom, plan.dtype) : null;
     const r = await writeChannelTiles(src, c, plan, stats, sink, {
       signal, concurrency, resume,
-      onProgress: (p) => { if (p && p.phase === 'tiles') onProgress?.({ step: 'tiles', done: base + p.tilesDone, total, channel: c }); },
+      onProgress: (p) => { if (p && p.phase === 'tiles') report(base + p.tilesDone, c + 1, c); },
       onLevel0Rows: acc ? (buf, y0, n, w) => acc.feed(buf, y0, n, w) : undefined,
     });
     results.push(r);

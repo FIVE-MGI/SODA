@@ -17,33 +17,19 @@
 // of a seeded, shape-stratified sample of params.fastSample bins, every other bin placed by its 15 nearest
 // sample bins in PCA space (layout, below); markers and the result cover every bin.
 /* global UMAP, leiden, SODA_LIBS, SodaUmapFit */
-importScripts("libs.js?v=20261119s3");
+importScripts("libs.js?v=20261201v1");
 importScripts("leiden.js?v=20261102a");
 importScripts("umapfit.js?v=20261117b");
 const LEIDEN_WORKER = "leiden_worker.js?v=20261117a";
 const now = () => performance.now();
-// umap-js (pinned in libs.js): the copy in vendor/ when it is there and matches its SHA-384, else the CDN's,
-// as before. importScripts has no integrity check of its own, so fetch() checks the hash first; the script
-// then comes from the browser's cache. Loaded before the first job.
+// umap-js (pinned in libs.js) from the CDN. importScripts has no integrity check of its own, so fetch() checks
+// the hash first; the script then comes from the browser's cache. Loaded before the first job.
 const umapReady = (async () => {
   const L = SODA_LIBS.umap;
-  for (const [url, opts] of [[L.local, {}], [L.cdn, { mode: "cors", credentials: "omit" }]]) {
-    try {
-      // vendor/ first asked without the hash: when it is not there, WebKit reports a failed check of the hash
-      // ("access control checks") as an error rather than the plain 404. No answer at all is not "not there":
-      // the hash-checked GET below may still come from the browser's cache.
-      if (url === L.local) {
-        let h = null;
-        try { h = await fetch(url, { method: "HEAD" }); } catch (e) { /* offline */ }
-        if (h && !h.ok) continue;
-      }
-      const r = await fetch(url, { ...opts, integrity: L.sri });
-      if (!r.ok) continue;
-      await r.arrayBuffer();
-      importScripts(url);
-      return url === L.local ? "vendor" : "cdn";
-    } catch (e) { /* the next one */ }
-  }
+  try {
+    const r = await fetch(L.cdn, { mode: "cors", credentials: "omit", integrity: L.sri });
+    if (r.ok) { await r.arrayBuffer(); importScripts(L.cdn); return "cdn"; }
+  } catch (e) { /* the try below says why */ }
   importScripts(L.cdn);                        // the last try: its error says why (offline, blocked)
   return "cdn";
 })();

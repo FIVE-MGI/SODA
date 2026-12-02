@@ -130,10 +130,10 @@ jobs:
         run: |
           mkdir -p _site/SODA
           cp -r web/SpatialViewer/. _site/SODA/
-          # the Python tools, caches and anything private never go on the site
+          # the Python tools and caches (*.zarr) never go on the site
           find _site -name '*.py' -delete
           find _site -name '__pycache__' -type d -prune -exec rm -rf {} +
-          find _site \( -iname 'sample_id_key.csv' -o -iname '*_key.csv' -o -name '*.zarr' \) -prune -exec rm -rf {} +
+          find _site -name '*.zarr' -prune -exec rm -rf {} +
           rm -f _site/SODA/requirements*.txt
           # the front door: <site address>/ forwards to SODA/, keeping ?data=... and #...
           cat > _site/index.html <<'HTML'

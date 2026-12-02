@@ -479,7 +479,7 @@ def write_grid_layer(r, m: dict, out: Path, grid_um: float = DEFAULT_GRID_UM, ma
     nuc = [j for j in written if NUCLEAR.match(names[j])]
 
     g = square_means(r, grid_um, float(px_um), log=log)
-    V, V64, nx, ny = g["V"], g["V64"], g["nx"], g["ny"]
+    V64, nx, ny = g["V64"], g["nx"], g["ny"]
 
     # ---- 2. tissue mask --------------------------------------------------------------------
     by = names[nuc[0]] if nuc else "mean of the channels"
@@ -501,7 +501,6 @@ def write_grid_layer(r, m: dict, out: Path, grid_um: float = DEFAULT_GRID_UM, ma
     if seam["flagged"]:
         log("[grid] possible tile seams (camera-tile edges) found: listed in the slide QC; the square means are not "
             "corrected" + (f" ({seam['gridProblem']})" if seam.get("gridProblem") else ""))
-    V, V64 = g["V"], g["V64"]
 
     # ---- 3. per channel: background, p99.5 above it, signal, saturation --------------------
     # p99.5 leaves out the "everything bright" squares (bright_squares, on the non-nuclear written

@@ -23,7 +23,7 @@ const unfold = (page, ids) => page.evaluate((ids) => { for (const id of ids) { c
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { sendFile, preflight } = require("./static_files");
+const { sendFile, preflight } = require("./test_data");
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const REPO = path.resolve(__dirname, "..");
@@ -58,7 +58,7 @@ let present = [];                                               // the datasets 
 
 // files the page asks for that no export has to have (as in tests/compat_test.js): a lab's published gates, and the
 // page's markers/<file> named by a protein grid layer exported with a markers list the page does not ship
-// vendor/: deck.gl from the page's own site when `prepare.py vendor` put it there, else the CDN (libs.js)
+// vendor/: an old page's copy of deck.gl (pages now load it from the CDN only, libs.js)
 const OPTIONAL = [/\/gates\.json$/, /\/markers\/[\w.-]+\.json$/, /\/vendor\//];
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".bin": "application/octet-stream" };
 // root null: the data (tests/test_data.js: a folder, or passed on to a URL)

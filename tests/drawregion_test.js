@@ -27,7 +27,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { sendFile, preflight } = require("./static_files");
+const { sendFile, preflight } = require("./test_data");
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const REPO = path.resolve(__dirname, "..");

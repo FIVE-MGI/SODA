@@ -25,7 +25,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
-const { sendFile, preflight } = require("./static_files");
+const { sendFile, preflight } = require("./test_data");
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const REPO = path.resolve(__dirname, "..");
@@ -264,13 +264,13 @@ async function run(B, browser, URL0, DATA) {
   await setVal(page, "colorBy", "gene"); await settle(page);
   const opts = await page.evaluate(() => [...document.getElementById("paintCol").options].map((o) => [o.value, o.textContent]));
   check(opts.some(([v, t]) => v === "own:nCount_Spatial" && /your file/.test(t)), `${B}: the file's number is offered in Colour by a value`, opts);
-  await setVal(page, "paintMode", "value"); await page.waitForTimeout(100);
+  await setVal(page, "colorBy", "value"); await page.waitForTimeout(100);
   await setVal(page, "paintCol", "own:nCount_Spatial"); await settle(page);
   const dark = (p) => p[2] > p[1] && p[0] < 120, yellow = (p) => p[1] > 120 && p[1] > p[2] && p[1] > p[0];      // viridis: purple .. green-yellow
   const pl = await px(page, BR[0], "tissue"), pr = await px(page, BR[2], "tissue");
   check(share(pl, dark) >= 0.85 && share(pr, yellow) >= 0.5, `${B}: Colour by a value with the file's number: dark on the left, yellow on the right (by pixel)`, { left: pl.slice(0, 3), right: pr.slice(0, 3), l: share(pl, dark), r: share(pr, yellow) });
   await shot(page, "own_value.png");
-  await setVal(page, "paintMode", "off");
+  await setVal(page, "colorBy", "gene");
   await setVal(page, "colorBy", "cluster"); await settle(page);
 
   // ---- 2. DE (volcano) on a loaded clustering -------------------------------------------------------------------------
@@ -398,7 +398,7 @@ async function run(B, browser, URL0, DATA) {
   page = await open(`${DATA}/noids`, DS, KEY, "noids");
   await load(page, FIX.seurat);
   m = await ownMsg(page);
-  check(m.err && m.text.includes(`prepare.py ids --id ${DS}`) && m.text.includes("soda row order"), `${B}: no id list: says how to add one and what else works`, m.text.slice(0, 260));
+  check(m.err && m.text.includes("prepare the dataset again") && m.text.includes("soda row order"), `${B}: no id list: says how to add one and what else works`, m.text.slice(0, 260));
   const order = Buffer.from(["# soda row order", "cell_type,score"].concat(Array.from({ length: N }, (_, rr) => `${NAMES[band(rr)]},${scoreOf(rr).toFixed(2)}`)).join("\n") + "\n");
   await load(page, { name: "in_order.csv", mimeType: "text/csv", buffer: order });
   m = await ownMsg(page); u = await um(page);
@@ -410,7 +410,7 @@ async function run(B, browser, URL0, DATA) {
   await page.close();
   {
     page = await open(`${DATA}/noumap`, DS, KEY, "noumap");
-    const hadUmap = await page.evaluate(() => !document.getElementById("panelUmap").hidden);
+    const hadUmap = await page.evaluate(() => { const o = document.querySelector("#colorBy option[value=cluster]"); return !document.getElementById("panelUmap").hidden && !!o && !o.hidden; });
     const lpos = f32(await D.bytes(`${EXP}/positions.bin`));
     const same = lpos.length === POS.length && lpos.every((v, i) => v === POS[i]);
     const rowFile = Buffer.from(["soda_row,cell_type,cell_type_color,UMAP_1,UMAP_2"].concat(Array.from({ length: N }, (_, rr) => { const [ux, uy] = umapOf(rr); return `${rr},${NAMES[band(rr)]},${COLORS[band(rr)]},${ux},${uy}`; })).join("\n") + "\n");

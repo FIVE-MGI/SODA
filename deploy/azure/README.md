@@ -3,33 +3,20 @@
 **Needs your IT or cloud administrator** (or someone at ease with the Azure portal and GitHub).
 For public data the simple way is [docs/SHARE_YOUR_DATA.md](../../docs/SHARE_YOUR_DATA.md).
 
-This folder sets up the viewer the way it is run in production:
-
-- the page is an **Azure Static Web App** (free plan is enough),
-- the data is in a **private** Azure blob container,
-- a small function, `/api/token`, checks one shared password and hands the browser a
-  read-only access token (a SAS) that expires after an hour by default (`TOKEN_HOURS`, at
-  most 24). The storage key stays on
-  the server.
-
-```
-browser ── page files ───────────────> Static Web App   (index.html, viewer.js, config.js)
-browser ── POST /api/token {password} > token function  (this folder: api/token/index.js)
-        <─ {base, sas, expires} ──────
-browser ── GET <base><id>/...?<sas> ──> private blob container (your exported datasets)
-```
+You will make an **Azure Static Web App** for the page (free plan), a **private** blob
+container for the data, and the `/api/token` function that checks one shared password.
 
 Before you start you need:
 
 - An Azure subscription where you may create a storage account and a Static Web App.
 - A GitHub account. The Static Web App deploys from your fork of this repository.
-- Exported datasets (made by the Prepare tab or `prepare.py export`, see [docs/PREPARING_DATA.md](../../docs/PREPARING_DATA.md))
-  that you have read through for patient and sample identifiers (see [docs/DEIDENTIFICATION.md](../../docs/DEIDENTIFICATION.md)).
-- One upload tool: [AzCopy](https://learn.microsoft.com/azure/storage/common/storage-use-azcopy-v10)
-  (command line, best for many files) or
-  [Azure Storage Explorer](https://azure.microsoft.com/products/storage/storage-explorer/) (graphical).
+- Exported datasets (made by the Prepare tab or `prepare.py export`) that you have read through
+  for patient and sample identifiers (see
+  [docs/SHARE_YOUR_DATA.md](../../docs/SHARE_YOUR_DATA.md#before-you-start-who-may-see-the-data)).
+- One upload tool: Azure Storage Explorer or AzCopy
+  ([docs/SHARE_YOUR_DATA.md, Step 4](../../docs/SHARE_YOUR_DATA.md#step-4-upload-the-folder-to-your-cloud-storage)).
 - Optional: the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (`az`).
-  Every step below can also be done by clicking in the Azure portal.
+  Every step below can also be done in the Azure portal.
 
 Placeholders used below. Replace them everywhere, including the angle brackets:
 
@@ -40,7 +27,6 @@ Placeholders used below. Replace them everywhere, including the angle brackets:
 | `<container>` | container name: lowercase letters, digits, hyphens | `soda-data` |
 | `<app-name>` | the Static Web App resource name | `soda-mylab` |
 | `<site>` | your Static Web App host name, shown in the portal after step 4; if you add a custom domain, please include `soda` (e.g. `soda.yourlab.org`) | `nice-pond-0123.azurestaticapps.net` |
-| `<UPLOAD-SAS>` | a write SAS for uploading, made in step 3 | `sv=...&sig=...` |
 
 ---
 
@@ -61,105 +47,25 @@ az storage account create --name <account> --resource-group <rg> --location east
 az storage container create --account-name <account> --name <container> --auth-mode login
 ```
 
-(`--auth-mode login` needs the *Storage Blob Data Contributor* role on the account. If that
-fails, use `--auth-mode key` instead.) On Windows PowerShell, replace the trailing `\`
-line continuations with a backtick `` ` ``, or put each command on one line.
+`--auth-mode login` needs the *Storage Blob Data Contributor* role on the account. If it fails,
+use `--auth-mode key`. On Windows PowerShell, put each command on one line.
 
 ## 2. Allow the site to read from the container (CORS)
 
-The page and the data are on different web addresses, so the blob service must say
-that your site may read from it. Without this, the browser blocks every request and
-the developer console shows a "CORS" error.
-
-**Portal:** storage account → Settings → **Resource sharing (CORS)** → **Blob service** tab.
-Add one row:
-
-| Field | Value |
-|---|---|
-| Allowed origins | `https://<site>` (add your custom domain too if you use one; add `http://localhost:8766` only while testing locally) |
-| Allowed methods | `GET`, `HEAD`, `OPTIONS` |
-| Allowed headers | `*` |
-| Exposed headers | `*` |
-| Max age | `3600` |
-
-The viewer sends one request header to storage, `Range`, to read a single gene out of a
-gene pack (see docs/HOSTING.md), and reads the response body, the status and
-`Content-Range`. `*` for allowed and exposed headers covers both and is the simplest value
-that works; if you list headers instead, allow `range` and expose `content-range,
-content-length`. Blob storage answers Range requests by itself, also with a SAS token on
-the URL. Do not use `*` for *origins* on a private container.
-
-You only know `<site>` after step 4. Come back and fill it in then.
-
-**CLI:**
-
-```bash
-az storage cors add --account-name <account> --services b \
-    --methods GET HEAD OPTIONS --origins "https://<site>" \
-    --allowed-headers "*" --exposed-headers "*" --max-age 3600
-```
+Set the CORS rule as in
+[docs/SHARE_YOUR_DATA.md, Step 5](../../docs/SHARE_YOUR_DATA.md#step-5-let-anyone-read-it-and-let-your-site-read-it-once)
+(the **CORS** part only: skip **Public read**, the container stays private), with
+`https://<site>` as the allowed origin (add your custom domain too if you use one). Do not use
+`*` for origins on a private container. You only know `<site>` after step 4. Come back and fill
+it in then.
 
 ## 3. Upload your exported datasets
 
-The export folder looks like `export/<id>/manifest.json`, `export/<id>/tiles/...`.
-Each `<id>` folder must end up at the **top of the container**:
-`https://<account>.blob.core.windows.net/<container>/<id>/manifest.json`.
-
-### Make a temporary upload SAS
-
-Portal: container → Settings → **Shared access tokens**. Signing method *Account key*,
-permissions **Read, Add, Create, Write, List**, expiry tomorrow, allowed protocols
-*HTTPS only*. Click **Generate SAS token and URL** and copy the **token** (the part after `?`).
-This is a write credential: do not paste it into chat, email, config.js or a commit.
-
-CLI equivalent:
-
-```bash
-az storage container generate-sas --account-name <account> --name <container> \
-    --permissions racwl --expiry 2030-01-01T00:00Z --https-only --auth-mode key -o tsv
-```
-
-(Use a date about one day ahead, not 2030.)
-
-### Upload with AzCopy
-
-An image dataset is tens of thousands of small files. AzCopy handles that well and can
-resume an interrupted upload. Run from the repository folder:
-
-```bash
-azcopy copy "export/my_dataset" "https://<account>.blob.core.windows.net/<container>?<UPLOAD-SAS>" --recursive
-```
-
-That creates `<container>/my_dataset/...`. To upload every dataset in the export
-folder at once:
-
-```bash
-azcopy copy "export/*" "https://<account>.blob.core.windows.net/<container>?<UPLOAD-SAS>" --recursive
-```
-
-Keep the double quotes on Windows too: the SAS contains `&`, which the shell would
-otherwise treat as a command separator.
-
-If the upload stops (network drop, laptop sleeps), resume it instead of starting over:
-
-```bash
-azcopy jobs list
-azcopy jobs resume <job-id> --destination-sas "<UPLOAD-SAS>"
-```
-
-Or simply run the same `azcopy copy` again with `--overwrite=false` added: files
-already in the container are skipped. After you re-export a dataset, use
-`azcopy sync "export/my_dataset" "https://<account>.blob.core.windows.net/<container>/my_dataset?<UPLOAD-SAS>" --recursive`
-so changed files are replaced.
-
-AzCopy sets each blob's content type from its file extension (`.json` → `application/json`,
-`.png` → `image/png`, `.bin` → `application/octet-stream`), which is what the viewer expects.
-
-### Or upload with Azure Storage Explorer
-
-Sign in, open the storage account → Blob Containers → `<container>`, click **Upload →
-Upload Folder** and pick `export/<id>`. Storage Explorer uses AzCopy underneath. For a
-first upload of a very large dataset, the command line is easier to resume.
+Upload as in [docs/SHARE_YOUR_DATA.md, Step 4](../../docs/SHARE_YOUR_DATA.md#step-4-upload-the-folder-to-your-cloud-storage),
+with one difference: each `<id>` folder must end up at the **top of the container**,
+`https://<account>.blob.core.windows.net/<container>/<id>/manifest.json`. So upload the dataset
+folders inside `export`, not `export` itself (AzCopy: `azcopy copy "export/*"
+"https://<account>.blob.core.windows.net/<container>/" --recursive`).
 
 ## 4. Create the Static Web App from your fork
 
@@ -174,8 +80,7 @@ first upload of a very large dataset, the command line is easier to resume.
    (`.github/workflows/azure-static-web-apps-<random>.yml`) and runs it.
 5. Edit that workflow file in your fork. Two changes:
 
-   a. Add a step **before** the "Build And Deploy" step, so the site's config file sits
-   next to the page (Static Web Apps only reads it from inside the app folder):
+   a. Add a step **before** the "Build And Deploy" step:
 
    ```yaml
          - name: Add the Static Web Apps config
@@ -191,16 +96,9 @@ first upload of a very large dataset, the command line is easier to resume.
              skip_app_build: true
    ```
 
-   `skip_app_build: true` uploads the page as it is. The page has no build step, and the
-   folder contains a `requirements.txt` that the build system could otherwise take for a
-   Python project. The API is still built (its `npm install` runs as usual).
-
 6. Commit. The workflow runs again; its log is under the **Actions** tab of your fork.
    When it is green, the portal's Overview page shows the URL, `https://<site>`.
    Go back to step 2 and put that origin into CORS.
-
-`staticwebapp.config.json` selects Node 20 for the function and returns 404 for the
-Python tools, scripts and requirement files that sit next to the page.
 
 ## 5. Set the app settings
 
@@ -212,16 +110,11 @@ Portal: Static Web App → Settings → **Environment variables** → *Productio
 | `STORAGE_ACCOUNT` | `<account>` | yes |
 | `STORAGE_CONTAINER` | `<container>` | yes |
 | `STORAGE_KEY` | storage account → Security + networking → **Access keys** → key1 → Key | one of these two |
-| `BLOB_SAS` | a read-only (`sp=r`) container SAS, if you may not read account keys | one of these two |
+| `BLOB_SAS` | a read-only (`sp=r`) container SAS, if you may not read account keys. Everybody gets this same SAS, so keep it short-lived | one of these two |
 | `TOKEN_HOURS` | lifetime of each token in hours; default 1, at most 24 | no |
 | `SESSION_HOURS` | how long a browser may renew without retyping the password; default 1, at most 24 | no |
 
-Click **Apply**. There are no built-in defaults for the account or the container: if a
-required setting is missing, `/api/token` answers `500` and names what is missing.
-
-With `STORAGE_KEY`, every visitor gets their own token that expires after
-`TOKEN_HOURS`. With `BLOB_SAS` instead, everybody receives that same SAS until its own
-expiry date, so keep it read-only and short.
+Click **Apply**. If a required setting is missing, `/api/token` answers `500` and names it.
 
 CLI equivalent (the values end up in your shell history, so the portal is safer for the
 password and the key):
@@ -233,11 +126,9 @@ az staticwebapp appsettings set --name <app-name> --resource-group <rg> \
 
 ## 6. Write config.js
 
-`config.js` names your datasets and your institution. It is in the repository, so edit it in
-your fork: on GitHub open `web/SpatialViewer/config.js`, click the pencil icon, change it, and
-**Commit changes** (or edit it on your computer, commit and push). Each commit redeploys the
-site. Every other option is explained in `config.example.js` next to it; copy only the lines
-you need. The parts that matter for this setup:
+Edit `web/SpatialViewer/config.js` in your fork (on GitHub: the pencil icon, then **Commit
+changes**). Each commit redeploys the site. Every other option is explained in
+`config.example.js` next to it. The parts that matter for this setup:
 
 ```js
 window.SpatialViewerConfig = {
@@ -278,9 +169,6 @@ Invoke-RestMethod -Method Post -Uri "https://<site>/api/token" -ContentType "app
 | `500 could not create an access token` | rare; the function's log (Static Web App → Functions / Application Insights) has the reason |
 | `404` | the API was not deployed: check `api_location` in the workflow |
 
-A `200` only proves the password and settings were read. The function cannot tell
-whether `STORAGE_KEY` really belongs to `STORAGE_ACCOUNT`; the next test does.
-
 **One data file.** Paste `<base><id>/manifest.json?<sas>` (from that answer) into a
 browser. You should see the JSON. `AuthenticationFailed` means the key or SAS does not
 match the account; `BlobNotFound` means the folder is not at the top of the container
@@ -296,35 +184,18 @@ shows the image. If it stays blank, open the browser's developer console (F12):
 
 ## Day-to-day
 
-- **Change the password:** edit `VIEWER_PASSWORD` and apply. Every open session stops
-  renewing at once (the session cookie is bound to the password); people must type the
-  new one. A token already handed out still works until it expires (at most `TOKEN_HOURS`).
+- **Change the password:** edit `VIEWER_PASSWORD` and apply. Every open session must type the
+  new one. A token already handed out works until it expires.
 - **Cut off all access immediately:** rotate the storage key in the portal (Access keys →
-  Rotate key) and put the new key into `STORAGE_KEY`. Every token made with the old key
-  stops working.
+  Rotate key) and put the new key into `STORAGE_KEY`.
 - **Add a dataset:** export it, read its labels, upload the `<id>` folder, add one line
   to `config.js`, commit, push.
 - **Project description:** the page's "Read more about this project" box loads
-  `about.html` from the top of the container (behind the same password). Upload one if
-  you want it; without it the box says nothing has been published yet.
+  `about.html` from the top of the container. Upload one if you want it.
 
 ## What the function does (for reviewers)
 
-`api/token/index.js`, about 200 lines, one dependency (`@azure/storage-blob`):
-
-- `POST` compares the password with `VIEWER_PASSWORD` in constant time (`crypto.timingSafeEqual`).
-- Wrong passwords are slowed by 400 ms each, and an address with 30 failures in 5
-  minutes gets `429` for 5 minutes. The counter is in memory, per instance.
-- On success it mints a **container-scoped, read-only** SAS (`sp=r`: no list, write or
-  delete), HTTPS only, valid from 5 minutes ago (clock skew) for `TOKEN_HOURS`.
-- It sets an `HttpOnly; Secure; SameSite=Strict; Path=/api` cookie holding only an
-  expiry time and an HMAC. The HMAC key is derived from the storage credential *and* the
-  password, so changing either one invalidates every session.
-- `GET` with a valid cookie returns a fresh SAS without asking again. That is how a tab
-  left open for a long time keeps working.
-- Responses are `Cache-Control: no-store`. Errors name missing setting names, never values.
-
-Any other backend can replace it. The viewer only needs an endpoint that answers:
+The code is `api/token/index.js`. To replace it with another backend, answer:
 
 ```
 POST <tokenEndpoint>   body {"password": "..."}   (Content-Type: application/json)
@@ -336,39 +207,14 @@ GET  <tokenEndpoint>   (no body; the browser sends its cookies)
   401  otherwise (the page then asks for the password)
 ```
 
-The page then fetches `<base><dataset id>/<file>?<sas>` for every file, so `sas` must be one
-query string valid for every file under `base`, and calls the endpoint again a few minutes
-before `expires`. Cookie renewal works only when the endpoint is on the same site as the page.
-No other backend has been built or tested.
+The page fetches `<base><dataset id>/<file>?<sas>` for every file, so `sas` must be one query
+string valid for every file under `base`. It calls the endpoint again a few minutes before
+`expires`.
 
 ---
 
-## Without a server: two simpler options
+## Without a server
 
-Both skip the function. Neither can revoke access by changing a password.
-
-### A. Public container (for data that may be public)
-
-1. When creating the storage account, allow anonymous access on containers. Set the
-   container's access level to **Blob (anonymous read access for blobs only)**. That
-   allows reading a file whose name you know, but not listing the container.
-2. Set CORS as in step 2. For public data `*` as the allowed origin is acceptable.
-3. Upload as in step 3.
-4. In `config.js`, turn the password off and give each dataset its full address:
-
-   ```js
-   tokenEndpoint: "",
-   datasets: {
-     my_dataset: { label: "My dataset",
-                   base: "https://<account>.blob.core.windows.net/<container>/my_dataset/" },
-   },
-   ```
-
-The page itself can then live anywhere: a Static Web App without the API, GitHub Pages,
-or your lab's web server (see [docs/HOSTING.md](../../docs/HOSTING.md)).
-
-### B. Private container, a link with a read pass
-
-Keep the data in a private container and share a link that carries a read pass (a SAS); see
-[docs/ADVANCED.md, A link with a read pass](../../docs/ADVANCED.md#a-link-with-a-read-pass). Anyone who
-holds the link can read the data until the pass expires, so treat the link like a password.
+- Public data: [docs/SHARE_YOUR_DATA.md](../../docs/SHARE_YOUR_DATA.md).
+- A private container and a link with a read pass (a SAS):
+  [docs/ADVANCED.md, A link with a read pass](../../docs/ADVANCED.md#a-link-with-a-read-pass).

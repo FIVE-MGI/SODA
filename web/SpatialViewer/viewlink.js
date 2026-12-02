@@ -16,8 +16,6 @@
 // keeps known keys of the right type and range and nothing else. Names (genes, stains, outlines,
 // clusterings) are only looked up in the open dataset's own lists; no address is ever read from
 // a link, so a link cannot make the page load from anywhere else or run anything.
-//
-// Only unsigned typed arrays here (the de-identification check reads the signed names as sample IDs).
 /* exported SodaViewLink */
 (function (root) {
   "use strict";
@@ -191,7 +189,7 @@
       return a === null || b === null ? null : [a, b];
     }) || [];
     const o = { points: pts };
-    put(o, "name", str(s.name, 60)); put(o, "color", hex(s.color)); put(o, "kind", oneOf(s.kind, ["circle", "free", "sel"]));
+    put(o, "name", str(s.name, 60)); put(o, "color", hex(s.color)); put(o, "kind", oneOf(s.kind, ["box", "circle", "free", "sel"]));
     if (Array.isArray(s.rows)) o.rows = s.rows.slice(0, 500000).filter((r) => Number.isInteger(r) && r >= 0 && r < 4294967295);
     put(o, "def", cleanDef(s.def));
     return o.rows || pts.length >= 3 || o.def ? o : null;
@@ -533,7 +531,9 @@
       try {
         if (resOpt && (needCl || U.cl)) { $("clusterRes").value = resOpt.value; await $("clusterRes").onchange({ target: $("clusterRes") }); }
         if (stale()) return notes;
-        if (view.colorBy && !(await fire("colorBy", view.colorBy)) && view.colorBy !== "gene") notes.push("This dataset cannot be coloured the way the link was: coloured by genes.");
+        // a value per bin, two genes or a gene set (put back above, with the extensions) shows in the same menu: "genes" keeps it
+        const painted = ["value", "pair", "set"].includes($("colorBy").value);
+        if (view.colorBy && !(painted && view.colorBy === "gene") && !(await fire("colorBy", view.colorBy)) && view.colorBy !== "gene") notes.push("This dataset cannot be coloured the way the link was: coloured by genes.");
         if (stale()) return notes;
         if (sc && sc.layer === U.key && U.cl && String(U.clRes) === String(sc.resolution)) {
           const n = H.clusterN();

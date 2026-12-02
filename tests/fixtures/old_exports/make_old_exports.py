@@ -21,14 +21,15 @@ bin layer. The demo generator of each version makes the raw data
 from that old commit's examples/make_demo.py and the made-up inputs below are used.
 
 The synthetic demo generators (examples/make_*demo.py, examples/demo_*markers.json) are no longer in the
-current tree: the tests use the public example exports now. The fixtures under v1-*/ and v2-*/ stay as
+current tree: the tests use the public example exports now. The fixtures (v1-*.zip, v2-*.zip) stay as
 they were committed, and this script can still rebuild them, because it takes each generator and its
 marker lists from the old commit named in VERSIONS (`git archive`), never from the working tree.
 
     python tests/fixtures/old_exports/make_old_exports.py --work <scratch folder outside the repo> \
         --v1-repo <clone of FIVE-MGI/spatial-viewer> [--install]
 
---install copies each <work>/<version>/export into tests/fixtures/old_exports/<version>/.
+--install packs each <work>/<version>/export into tests/fixtures/old_exports/<version>.zip (tests/fixtures/zipdir.py;
+tests/compat_test.js unpacks it into a temporary folder).
 Run it with the Python environment of web/SpatialViewer/requirements.txt (+ clustering).
 """
 from __future__ import annotations
@@ -36,7 +37,6 @@ from __future__ import annotations
 import argparse
 import io
 import json
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -46,6 +46,8 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(HERE.parent))
+import zipdir  # noqa: E402  (tests/fixtures/zipdir.py)
 
 # version -> (repo: "v2" = this repository, "v1" = --v1-repo), commit, commit of the demo generator
 VERSIONS = {
@@ -157,7 +159,7 @@ def main(argv=None) -> int:
     ap.add_argument("--work", required=True, help="scratch folder OUTSIDE the repo")
     ap.add_argument("--v1-repo", help="clone of FIVE-MGI/spatial-viewer (for v1-20261002)")
     ap.add_argument("--only", help="comma list of versions")
-    ap.add_argument("--install", action="store_true", help="copy the exports into tests/fixtures/old_exports/")
+    ap.add_argument("--install", action="store_true", help="pack the exports into tests/fixtures/old_exports/<version>.zip")
     a = ap.parse_args(argv)
     work = Path(a.work).resolve()
     if REPO in work.parents or work == REPO:
@@ -169,10 +171,10 @@ def main(argv=None) -> int:
         size = sum(f.stat().st_size for f in export.rglob("*") if f.is_file())
         print(f"{version}: {export}  {size / 1e6:.2f} MB")
         if a.install:
-            dst = HERE / version
+            dst = HERE / f"{version}.zip"
             if dst.exists():
                 raise SystemExit(f"{dst} exists: move it away first (this script never deletes it)")
-            shutil.copytree(export, dst)
+            zipdir.zip_folder(export, dst)
             print(f"  installed -> {dst}")
     return 0
 

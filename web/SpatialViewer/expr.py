@@ -26,7 +26,6 @@ import re
 import threading
 import time
 from pathlib import Path
-from typing import Optional
 
 import h5py
 import numpy as np
@@ -260,21 +259,6 @@ class ExprReader:
 
     def gene_list(self) -> list[dict]:
         return [{"n": n, "t": float(t)} for n, t in zip(self.genes, self.totals)]
-
-    def gene_xyv(self, name: str) -> Optional[np.ndarray]:
-        i = self.gidx.get(name)
-        if i is None:
-            return None
-        s, e = int(self.indptr[i]), int(self.indptr[i + 1])
-        if e <= s:
-            return np.zeros((0, 3), np.float32)
-        with self._lock:
-            ids = np.asarray(self.g["indices"][s:e])
-            vals = np.asarray(self.g["data"][s:e])
-        out = np.empty((e - s, 3), np.float32)
-        out[:, :2] = self.xy[ids]
-        out[:, 2] = vals
-        return out[~np.isnan(out[:, 0])]
 
     def positions(self) -> np.ndarray:
         return self.xy[~np.isnan(self.xy[:, 0])]

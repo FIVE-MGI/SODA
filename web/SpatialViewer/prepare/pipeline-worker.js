@@ -25,7 +25,7 @@
 //   summary.io: { scratchWriteMs, scratchReadMs, outWriteMs, ... }   summary.timeline: [[seconds, label, scratchWMs,
 //   scratchRMs, outMs]] (every log line and mark: per-step timing, tests/pipeline/temp_e2e.mjs --timing)
 import { openInputs } from './src/input/index.js';
-import { detect, runPipeline, estimateSpace, updateCatalog, handleFolder, explainError } from './src/pipeline/index.js';
+import { detect, canonicalizeTree, runPipeline, estimateSpace, updateCatalog, handleFolder, explainError } from './src/pipeline/index.js';
 import { tileInProcess } from './src/pipeline/image.js';
 import { planExport } from './src/pyramid/index.js';
 import { opfsScratch, scratchCleanup } from './src/sinks/scratch-opfs.js';
@@ -94,6 +94,8 @@ async function onDetect(m) {
   S = { items, fileByPath, tree, runId, scratch, rep: null };
   const rep = await detect(tree, { kind: m.kind || null, overrides: m.overrides || {}, log: (t) => post({ type: 'log', text: t }) });
   S.rep = rep;
+  // names read under their right spelling ('cells (1).csv.gz' as cells.csv.gz): the files keep up with the tree
+  for (const [a, b] of rep.renamed || []) { const f = fileByPath.get(a); if (f) { fileByPath.delete(a); fileByPath.set(b, f); } }
   let facts = null;
   const first = rep.candidates.find((c) => c.status === 'complete') || rep.candidates[0];
   if (first) { try { facts = await imageFacts(tree, first); } catch (e) { facts = { error: String(e.message || e) }; } }
@@ -207,6 +209,7 @@ async function onRun(m) {
   if (S.treeDirty) {         // an earlier run kept spilled members in a temporary folder that is gone now
     try { await S.tree.close(); } catch (_) {}
     S.tree = await openInputs(S.items.map((it) => ({ path: it.path, file: it.file })), { scratch: S.scratch });
+    canonicalizeTree(S.tree);
     S.treeDirty = false;
   }
   const out = await makeOutput(m.output, id);
@@ -274,11 +277,19 @@ async function runInto(m, t0, id, folderTemp, out) {
       signal: ctl.signal, tileImage, log,
       onProgress: (e) => { if (e.state === 'start') stamp('[step] ' + e.step); post({ type: 'progress', ...e, elapsed: (performance.now() - t0) / 1000 }); } });
     await out.finish();
-    let catalog = null;
-    if (m.output.kind === 'folder' && m.output.collection) catalog = await updateCatalog(handleFolder(m.output.handle), { log: (t) => post({ type: 'log', text: t }) });
+    // datasets.json of the folder saved to (always, unless a test says not to); a problem with it is a warning, not a failed run
+    let catalog = null, catalogWarning = null;
+    if (m.output.kind === 'folder' && m.output.collection !== false) {
+      try { catalog = await updateCatalog(handleFolder(m.output.handle), { log: (t) => post({ type: 'log', text: t }) }); }
+      catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        catalogWarning = e && e.name === 'CatalogProblem' ? e.message : `datasets.json in that folder could not be updated (${e?.message || e}). Your dataset is saved.`;
+        post({ type: 'log', text: `[catalog] ${catalogWarning}` });
+      }
+    }
     const output = await out.result();
     const manifest = manifestBytes ? JSON.parse(new TextDecoder().decode(manifestBytes)) : JSON.parse(JSON.stringify(r.manifest));
-    post({ type: 'done', manifest, catalog, output,
+    post({ type: 'done', manifest, catalog, catalogWarning, output,
       summary: { seconds: (performance.now() - t0) / 1000, steps: r.steps, files: counts.files, bytes: counts.bytes, tiles: counts.tiles,
         skipped: counts.skipped || 0, id, scratch: S.scratch.stats(), timeline,
         io: { scratchWriteMs: Math.round(ioClock.scratchWMs - io0.scratchWMs), scratchReadMs: Math.round(ioClock.scratchRMs - io0.scratchRMs),
@@ -293,6 +304,11 @@ async function runInto(m, t0, id, folderTemp, out) {
   }
 }
 
+function postError(err) {
+  const x = explainError(err);     // kind: cancelled | refused (the reader's own message, shown as it is) | bug
+  post({ type: 'error', kind: x.kind, name: x.name, message: x.kind === 'refused' ? String(err?.message ?? err) : x.message, stack: (x.detail ? x.detail + '\n' : '') + String(err?.stack || '') });
+}
+
 self.onmessage = async (e) => {
   const m = e.data;
   try {
@@ -300,8 +316,18 @@ self.onmessage = async (e) => {
     else if (m.type === 'run') await onRun(m);
     else if (m.type === 'cancel') ctl?.abort(new DOMException('Cancelled', 'AbortError'));
     else if (m.type === 'reset') { await reset(); post({ type: 'reset-done' }); }
-  } catch (err) {
-    const x = explainError(err);     // kind: cancelled | refused (the reader's own message, shown as it is) | bug
-    post({ type: 'error', kind: x.kind, name: x.name, message: x.kind === 'refused' ? String(err?.message ?? err) : x.message, stack: (x.detail ? x.detail + '\n' : '') + String(err?.stack || '') });
-  }
+  } catch (err) { postError(err); }
 };
+
+// an error outside the message handler (a promise nobody waited for, a helper worker): the page hears of it and
+// the run stops, instead of the page waiting forever
+let failedOnce = false;
+const failRun = (err) => {
+  if (failedOnce) return;
+  failedOnce = true;
+  try { ctl?.abort(new DOMException('Stopped after an error', 'AbortError')); } catch (_) {}
+  postError(err);
+  setTimeout(() => { failedOnce = false; }, 1000);
+};
+self.addEventListener('unhandledrejection', (ev) => { ev.preventDefault(); if (ev.reason?.name === 'AbortError') return; failRun(ev.reason); });
+self.addEventListener('error', (ev) => { ev.preventDefault(); failRun(ev.error || new Error(ev.message || 'error in the worker')); });

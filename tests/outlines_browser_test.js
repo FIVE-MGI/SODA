@@ -23,7 +23,7 @@ const unfold = (page, ids) => page.evaluate((ids) => { for (const id of ids) { c
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { sendFile, preflight } = require("./static_files");
+const { sendFile, preflight } = require("./test_data");
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const REPO = path.resolve(__dirname, "..");
@@ -257,8 +257,8 @@ async function selectionChecks(B, browser, DATA, URL0) {
     });
     check(r.coloured > 0 && r.same === r.coloured && r.bad === 0, `${B}: ${what}: every coloured cell's outline is filled in its dot's colour and alpha, no other`, r);
   };
-  if (await page.evaluate(() => !document.querySelector("#paintMode option[value=value]").disabled)) {
-    await setVal(page, "paintMode", "value");
+  if (await page.evaluate(() => !document.querySelector("#colorBy option[value=value]").disabled)) {
+    await setVal(page, "colorBy", "value");
     await paintSame("Colour by a value");
     await shotB(page, "select_paint_value.png");
     if (B === "chromium") {
@@ -275,18 +275,18 @@ async function selectionChecks(B, browser, DATA, URL0) {
   } else console.log(`  ${B}: no per-cell value in this export: Colour by a value skipped`);
   const genes = await page.evaluate(() => [...window.__spatialViewer.state.geneIndex].sort((a, b) => b.t - a.t).slice(0, 2).map((g) => g.n));
   if (genes.length === 2) {
-    await setVal(page, "paintMode", "pair");
+    await setVal(page, "colorBy", "pair");
     for (const [w, g] of [["A", genes[0]], ["B", genes[1]]]) await setVal(page, `paintGene${w}`, g);
     await page.waitForFunction(() => { const P = window.SodaPaint._state(); return P.pd && P.colors; }, null, { timeout: 60000 });
     await paintSame("Two genes (co-expression)");
     await shotB(page, "select_paint_pair.png");
     await pairColourChecks(page, genes);
-    await setVal(page, "paintMode", "set");
+    await setVal(page, "colorBy", "set");
     await setVal(page, "paintSetGenes", genes.join(", "), "input"); await page.evaluate(() => document.getElementById("paintSetRun").click());
     await page.waitForFunction(() => { const P = window.SodaPaint._state(); return P.mode === "set" && P.cur && P.colors; }, null, { timeout: 60000 });
     await paintSame("Gene set score");
   }
-  await setVal(page, "paintMode", "off");
+  await setVal(page, "colorBy", "gene");
   await settled(page);
 
   // ---- the region click-filter: a region picked with a click cuts the gene density to its bins, and the outlines with it

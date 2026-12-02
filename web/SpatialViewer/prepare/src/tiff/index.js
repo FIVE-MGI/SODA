@@ -6,7 +6,7 @@
 // or spilled until the first readBand().
 import { TiffFile, compressionName } from './parse.js';
 import { firstSeries, imagejMetadata, isOme, imagejDescription } from './series.js';
-import { PageReader } from './pagereader.js';
+import { PageReader, checkWhole } from './pagereader.js';
 import { TiffError, UnsupportedTiffError, ImageTooBigError } from './errors.js';
 
 export { TiffError, UnsupportedTiffError, ImageTooBigError };
@@ -97,6 +97,8 @@ async function openStack(src, opts) {
   };
   // metadata of the first plane now (cheap), so describe() can say how it will be read
   const first = await getReader(plans.length ? plans[0].pi : 0);
+  // and of the last one: a copy that stopped early is missing its end, so it is refused now (pagereader checkWhole)
+  if (plans.length > 1 && plans[plans.length - 1].pi !== plans[0].pi) await getReader(plans[plans.length - 1].pi);
   const pixelSizeUm = s.pages[0] ? s.pages[0].pixelSizeUm() : null;
   const dtype = s.dtype === 'float16' ? 'float16' : s.dtype;
 
@@ -250,6 +252,7 @@ async function openFolder(inputs, opts) {
     if (H === null) { H = h; W = w; dtype = s.dtype; }
     else if (h !== H || w !== W) throw new TiffError(`${baseName(src.name)}: ${h}x${w} does not match ${H}x${W}`);
     const page = s.pages.find((p) => p) || null;
+    if (page) { const L = await page.dataLayout(); checkWhole(page.file, L.offsets, L.bytecounts); }
     infos.set(src, { file, page, kind: s.kind });
     const nS = ax.includes('S') ? shp[ax.indexOf('S')] : 1;
     if (ax.includes('S') && nS >= 3) {

@@ -49,7 +49,7 @@ Where it was run:
 | macOS 12+ (Apple Silicon), Linux x86_64 | 3.12, 3.13 | every pinned version has a ready-made wheel (checked with a resolver); not run by us on a Mac |
 
 Not covered by the lock file: Python 3.11 or older, Python 3.14, Intel Macs, Linux on ARM.
-There the manual install (`requirements.txt` + `requirements-clustering.txt`) gets the newest
+There the manual install (`requirements.txt`) gets the newest
 versions the ranges allow, which may give different numbers.
 
 **Node.js 18 or newer** for the JavaScript tests (the automated test uses Node 22).
@@ -59,15 +59,14 @@ versions the ranges allow, which may give different numbers.
 | What | Where |
 |---|---|
 | Every Python package, one exact version | `web/SpatialViewer/requirements-lock.txt` (do not edit by hand; its header says how to refresh it) |
-| The ranges the lock file is made from | `web/SpatialViewer/requirements.txt` (core), `web/SpatialViewer/requirements-clustering.txt` (UMAP and Leiden) |
-| The two browser libraries (deck.gl 9.1.12, umap-js 1.4.0), with SHA-384 hashes | `web/SpatialViewer/libs.js` (also in `index.html`'s `vendor/` tag and used by `vendor.py`) |
+| The ranges the lock file is made from | `web/SpatialViewer/requirements.txt` |
+| The two browser libraries (deck.gl 9.1.12, umap-js 1.4.0), with SHA-384 hashes | `web/SpatialViewer/libs.js` |
 | Python and Node of the automated test | `.github/workflows/smoke.yml` (Python 3.12, Node 22) |
-| The desktop app builds | `.github/workflows/build-windows.yml`, `build-macos.yml` (Python 3.13, PyInstaller 6.21.0) |
 | The analysis settings (genes, PCs, neighbours, resolutions, seed) | constants at the top of `web/SpatialViewer/sectionumap.py` |
 
 Each export records what made its clustering: `expr/<layer>/umap/index.json` holds the
 settings (`params`, including the seed) and the versions of umap-learn, leidenalg, igraph and
-numpy that ran ([DATA_FORMAT.md](docs/DATA_FORMAT.md#umap-whole-section-umap-and-leiden-clusters)).
+numpy that ran (written by `web/SpatialViewer/sectionumap.py`).
 
 ## 4. Seeds
 
@@ -96,8 +95,8 @@ with its `datasets.json`:
 https://fivestore.blob.core.windows.net/soda/examples/
 ```
 
-Open them on the shared page, or from your own copy as in the README's
-[Try it in 5 minutes](docs/REFERENCE.md#try-it-in-5-minutes), with
+Open them on the shared page, or from your own copy as in
+[Try it in 5 minutes](docs/REFERENCE.md#try-it-in-5-minutes) in docs/REFERENCE.md, with
 `index.html?data=https://fivestore.blob.core.windows.net/soda/examples/`. The tests open these
 exports (sections [6](#6-the-smoke-test) and [7](#7-the-browser-tests)).
 
@@ -162,8 +161,11 @@ them. To run one by itself:
 | `node tests/ownres_browser_test.js` | loading your own results (CSV / TSV) into the page |
 | `node tests/stdformats_browser_test.js` | the standard-format exports open |
 | `node tests/compat_test.js` | the page opens exports made by older versions |
+| `node tests/controls_browser_test.js` | one control for each job (Show on slide, Clear selection, Image opacity, the run buttons) on merscope_2 |
+| `node tests/drawregion_test.js` | Draw a region: the UMAP and Leiden worker, its exact path and its fast mode |
+| `node tests/prepare_browser_test.js` | the Prepare tab: it opens from the "No data connected yet" card, and its output matches what prepare.py writes for the same files. Run by the browser job of smoke.yml |
+| `node tests/localfolder_browser_test.js` | opening an export folder on this computer (Chromium, Firefox, WebKit). Run by the browser job of smoke.yml |
 | `node tests/viewlink_test.js`, `node tests/diag_test.js` | the view link and the `?diag=1` panel (Node only, no browser) |
-| `python tests/app_test.py` | the desktop app, from source (`--browser` also opens its pages in Chromium). Not run by the smoke test |
 
 Each file's header lists its options (`--only`, `--shots <dir>`, `--export <dir>` ...).
 Playwright's WebKit is the WebKit engine, not Safari on an iPhone or a Mac; see
@@ -180,21 +182,8 @@ cores, so treat the times as an order of magnitude. The times in the paper were 
 commit 57acd2f (18 November 2026); section [10](#10-supplementary-table-2-times-and-memory)
 has the command for every row.
 
-The scripts are in `tools/perf/`. `bench_prepare.py` needs `psutil`
-(`pip install psutil`; it is not in the lock file). `bench_open.js` needs Playwright, as above.
-
-```bash
-# preparing or exporting: time, peak memory, size
-python tools/perf/bench_prepare.py --label my_ds --step export --csv perf.csv --logdir perf_logs \
-    --measure export/my_ds -- python web/SpatialViewer/prepare.py export --id my_ds --out cache --dest export
-
-# opening a dataset, cold and warm, unthrottled and on a home connection
-node tools/perf/bench_open.js --data-root export --ds my_ds --reps 3 --genes top,median --csv perf.csv --out perf_logs
-node tools/perf/bench_open.js --data-root export --ds my_ds --reps 3 --net home --csv perf.csv --out perf_logs
-
-# the tables
-python tools/perf/summarize.py perf.csv
-```
+The scripts are in `tools/perf/`; how to run them on your own data:
+[docs/PERFORMANCE.md, Measure your own](docs/PERFORMANCE.md#measure-your-own).
 
 - **The same cores on Windows:** start the command under the same affinity, for example
   `cmd /c "start /affinity FF0000 /wait /b python tools/perf/bench_prepare.py ..."` (logical
@@ -203,7 +192,6 @@ python tools/perf/summarize.py perf.csv
   the command had is recorded in the output.
 - **Draw a region times:** `bench_open.js --mode region` with `--layer`, `--regions <circles.json>`
   and `--leiden off,on` (see the top of `tools/perf/bench_open.js`).
-- Each script's header lists every option and what each number means.
 
 ## 9. The public datasets
 
@@ -404,9 +392,11 @@ start "" /affinity FF0000 /wait /b node tools/perf/bench_open.js --data-root exp
 around one centre (the median position of the bins with at least 10 UMI) that hold 1,000,
 10,000 and 50,000 such bins, each a 72-point polygon as the page's circle tool draws it, in a
 JSON file `{"regions": [{"target": 1000, "points": [[x, y], ...]}, ...]}` (image pixels).
-The script that chose them is not in this repository.
-<!-- RELEASE: add the circle-choosing script (select_regions.mjs) to tools/perf/, or publish the
-     regions file of visiumhd_pub, and give its command here. -->
+Make it with:
+
+```bash
+node tools/perf/select_regions.mjs export/visiumhd_pub 008um regions_visiumhd_pub.json 1000 10000 50000
+```
 
 ```bash
 start "" /affinity FF0000 /wait /b node tools/perf/bench_open.js --mode region --data-root export --ds visiumhd_pub --layer 008um --regions regions_visiumhd_pub.json --leiden off,on --reps 3 --timeout-s 1800 --csv region.csv --out region_logs
@@ -433,7 +423,7 @@ The panels are screenshots of those steps.
 
 **Figure 3** is the page on `visiumhd_pub`, exported as in section 10, or the copy of
 section [5](#5-the-public-example-exports). To use your own export, serve it and the page as in
-[HOSTING.md, On your own computer](docs/HOSTING.md#a-on-your-own-computer):
+[ADVANCED.md, Your own computer](docs/ADVANCED.md#your-own-computer):
 
 ```bash
 python web/SpatialViewer/static_serve.py export 8765
@@ -453,4 +443,4 @@ and open `http://localhost:8766/index.html?static=http://localhost:8765&ds=visiu
   `expr/<layer>/umap/index.json` of both exports.
 - A different Python, operating system or package version may move UMAP coordinates
   slightly and so renumber clusters.
-- Open an issue with the bug report template (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+- Open an issue (see [README, For developers](README.md#for-developers)).

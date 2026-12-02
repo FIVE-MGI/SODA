@@ -44,7 +44,7 @@ Verdicts (the rule: when it is not sure it does not guess, it shows what it foun
     ambiguous   more than one kind fits, or a choice is open (two candidate images, two
                 segmentation runs, several datasets in one folder ...)
     incomplete  a kind is recognised but a required file is missing (it says which), or the
-                data is still zipped (every kind but Xenium, whose zip is read as it is)
+                data is still zipped (every kind, Xenium too: unzip it into a folder first)
     unknown     nothing recognised, an empty folder, a path that does not exist or cannot be read
 
 Files of a platform win over loose image files: a Xenium folder that also holds derived TIFFs
@@ -134,6 +134,76 @@ def norm_kind(kind):
 
 
 # ---------------------------------------------------------------------------------------
+# file names: one rule for every match (here and in the readers)
+# ---------------------------------------------------------------------------------------
+_COPY_MARK = re.compile(r"(?: - copy(?: \(\d+\))?| \(\d+\))+(?=\.|$)")
+
+
+def norm(name) -> str:
+    """A file or folder name as every match compares it: lower case, without a copy mark
+    (" (1)", " (2)", " - Copy") and with .csv.gz the same as .csv."""
+    n = _COPY_MARK.sub("", str(name).strip().lower())
+    return n[:-3] if n.endswith(".csv.gz") else n
+
+
+class Files(dict):
+    """{real name: size} of one folder; `in`, [] and get() also find a name by norm()."""
+
+    def real(self, name) -> str | None:
+        if dict.__contains__(self, name):
+            return name
+        idx = self.__dict__.get("_idx")
+        if idx is None or self.__dict__.get("_n") != len(self):
+            idx = {}
+            for n in sorted(self, key=lambda n: (bool(_COPY_MARK.search(n.lower())), n.lower().endswith(".csv.gz"), n)):
+                idx.setdefault(n.lower(), n)
+            for n in sorted(self, key=lambda n: (bool(_COPY_MARK.search(n.lower())), n.lower().endswith(".csv.gz"), n)):
+                idx.setdefault("\0" + norm(n), n)
+            self.__dict__.update(_idx=idx, _n=len(self))
+        low = str(name).lower()
+        return idx.get(low) or idx.get("\0" + norm(name))
+
+    def __contains__(self, name) -> bool:
+        return self.real(name) is not None
+
+    def __getitem__(self, name):
+        r = self.real(name)
+        if r is None:
+            raise KeyError(name)
+        return dict.__getitem__(self, r)
+
+    def get(self, name, default=None):
+        r = self.real(name)
+        return default if r is None else dict.__getitem__(self, r)
+
+
+class Dirs(list):
+    """Folder names of one folder; `in` compares by norm()."""
+
+    def real(self, name) -> str | None:
+        if list.__contains__(self, name):
+            return name
+        want = norm(name)
+        return next((d for d in self if norm(d) == want), None)
+
+    def __contains__(self, name) -> bool:
+        return self.real(name) is not None
+
+
+def find_name(folder, *names) -> Path | None:
+    """The first of `names` in `folder` (a file or a folder), matched by norm(); None when none is there."""
+    try:
+        entries = Files({e: 0 for e in os.listdir(folder)})
+    except OSError:
+        return None
+    for n in names:
+        r = entries.real(n)
+        if r is not None:
+            return Path(folder) / r
+    return None
+
+
+# ---------------------------------------------------------------------------------------
 # listing: names and sizes only
 # ---------------------------------------------------------------------------------------
 def _join(rel: str, *names: str) -> str:
@@ -190,17 +260,31 @@ class Tree:
             return rel.rpartition("/")[2]
         return self.root.name if self.root is not None else ""
 
+    def _rel(self, rel: str) -> str:
+        """`rel` with each folder name as it is on disk (names are matched by norm())."""
+        if rel in self.files or not rel:
+            return rel
+        cur = ""
+        for part in rel.split("/"):
+            ds = self.dirs.get(cur)
+            hit = ds.real(part) if isinstance(ds, Dirs) else None
+            cur = _join(cur, hit or part)
+        return cur
+
     def path(self, rel: str, name: str | None = None) -> str:
-        rel = _join(rel, name) if name else rel
+        rel = self._rel(rel)
+        if name:
+            f = self.files.get(rel)
+            rel = _join(rel, (f.real(name) if isinstance(f, Files) else None) or name)
         if not self.real:
             return f"{self.inside}!/{rel}"
         return str(self.root / rel) if rel else str(self.root)
 
     def f(self, rel: str) -> dict[str, int]:
-        return self.files.get(rel, {})
+        return self.files.get(self._rel(rel), {})
 
     def d(self, rel: str) -> list[str]:
-        return self.dirs.get(rel, [])
+        return self.dirs.get(self._rel(rel), [])
 
     def below(self, root: str, max_depth: int | None = None):
         base = _depth(root)
@@ -211,8 +295,8 @@ class Tree:
     def _ensure(self, rel: str):
         if rel in self.files:
             return
-        self.files[rel] = {}
-        self.dirs.setdefault(rel, [])
+        self.files[rel] = Files()
+        self.dirs.setdefault(rel, Dirs())
         if rel:
             par = _parent(rel)
             self._ensure(par)
@@ -221,7 +305,7 @@ class Tree:
 
 def _listdir(path) -> tuple[dict, list] | None:
     """({file name: size}, [folder names]) of one folder, or None when it cannot be read."""
-    files, dirs = {}, []
+    files, dirs = Files(), []
     try:
         with os.scandir(path) as it:
             for e in it:
@@ -234,7 +318,7 @@ def _listdir(path) -> tuple[dict, list] | None:
                     continue
     except OSError:
         return None
-    return files, sorted(dirs, key=str.lower)
+    return files, Dirs(sorted(dirs, key=str.lower))
 
 
 def scan(root: Path, max_depth: int = MAX_DEPTH, max_entries: int = MAX_ENTRIES,
@@ -332,9 +416,41 @@ def tiff_info(path) -> dict | None:
                     if a not in "YXS":
                         n *= int(k)
                 info["channels"] = n
+            s = tf.series[0]
+            info["levels"] = len(s.levels)
+            if info["channels"] <= 200:
+                info["names"] = channel_names(tf, s, info["channels"])
             return info
     except Exception as e:
         return {"error": type(e).__name__}
+
+
+def channel_names(tf, series, n: int) -> list[str]:
+    """The channel names an image file stores (ImageJ labels, OME channels, or QPTIFF's per-page
+    Biomarker / Name), else ch0, ch1 ... The one copy: pyramid.TiffStackSource uses it too."""
+    try:
+        labels = (tf.imagej_metadata or {}).get("Labels")
+        if labels and len(labels) >= n:
+            return [str(x) for x in labels[:n]]
+    except Exception:
+        pass
+    try:
+        names = re.findall(r'<Channel[^>]*?\sName="([^"]*)"', tf.ome_metadata or "")
+        if len(names) >= n:
+            return names[:n]
+    except Exception:
+        pass
+    names = []
+    try:
+        for pg in series.pages[:n]:
+            d = pg.description or ""
+            m = re.search(r"<Biomarker>(.*?)</Biomarker>", d) or re.search(r"<Name>(.*?)</Name>", d)
+            names.append(m.group(1).strip() if m else "")
+    except Exception:
+        names = []
+    if names and any(names):
+        return [x or f"ch{i}" for i, x in enumerate(names)]
+    return [f"ch{i}" for i in range(n)]
 
 
 def tiff_variant(path, info: dict | None) -> tuple[str, str]:
@@ -507,7 +623,7 @@ def _first(files: dict, *names: str) -> str | None:
 def _table(files: dict, stem: str) -> str | None:
     """A table the way flatfiles.find_table picks it: parquet before csv.gz before csv."""
     rx = re.compile(rf"(?:{stem}){_TABLE_EXT}", re.I)
-    hits = [n for n in files if rx.search(n)]
+    hits = [n for n in files if rx.search(norm(n))]
     rank = {".parquet": 0, ".gz": 1, ".csv": 2}
     return sorted(hits, key=lambda n: (rank.get(Path(n).suffix.lower(), 3), n.lower()))[0] if hits else None
 
@@ -890,8 +1006,8 @@ def find_merscope(cx: Ctx) -> list[dict]:
             if m:
                 mos.setdefault(int(m.group(2)), {})[m.group(1)] = fn
         if mos:
-            root = _parent(rel) if (rel and t.name(rel) == "images") else rel
-            if root not in mos_at or t.name(rel) == "images":
+            root = _parent(rel) if (rel and norm(t.name(rel)) == "images") else rel
+            if root not in mos_at or norm(t.name(rel)) == "images":
                 mos_at[root] = (rel, mos)
         cbg, cmeta = _table(f, "cell_by_gene"), _table(f, "cell_metadata")
         if cbg or cmeta:
@@ -996,11 +1112,11 @@ def find_cosmx(cx: Ctx) -> list[dict]:
     img_dirs: dict[str, tuple[str, int]] = {}           # folder -> (kind, FOVs)
     for rel, f in t.files.items():
         for fn in f:
-            m = _CX_TABLE.match(fn)
+            m = _CX_TABLE.match(norm(fn))
             if m:
                 tables.setdefault(rel, {}).setdefault(_CX_ROLE[m.group(2).lower()], []).append(fn)
                 prefix_of.setdefault(rel, set()).add(m.group(1).lower())
-        kind = _CX_IMG.get(t.name(rel).lower()) if rel else None
+        kind = _CX_IMG.get(norm(t.name(rel))) if rel else None
         if kind:
             fovs = {int(m.group(1)) for m in (_CX_FOV.search(fn) for fn in f) if m}
             if fovs:
@@ -1033,7 +1149,7 @@ def find_cosmx(cx: Ctx) -> list[dict]:
             for role, names in tables[rel].items():
                 stems = {}
                 for n in names:
-                    stems.setdefault(re.sub(_TABLE_EXT, "", n, flags=re.I).lower(), []).append(n)
+                    stems.setdefault(re.sub(_TABLE_EXT, "", norm(n), flags=re.I), []).append(n)
                 for stem in sorted(stems):
                     roles.setdefault(role, []).append((rel, _table({n: 0 for n in stems[stem]}, ".*")))
         imgs = images_under(base)
@@ -1477,6 +1593,10 @@ def find_images(cx: Ctx, skip_dir, skip_file, want: str | None = None) -> list[d
             _ev(c, "image file", _join(rel, n), _mb(f[n]))
             if info and "error" in info:
                 _miss(c, f"{n} is not a TIFF that can be opened ({info['error']})")
+            elif info:
+                c["notes"].append(f"{info['dtype']}, {info.get('levels', 1)} level(s); channels: "
+                                  + ", ".join(["Red", "Green", "Blue"] if info["rgb"] and info["channels"] == 1
+                                              else info.get("names") or ["?"]))
             if variant == "single-channel":
                 c["notes"].append("one grey channel: if it is one marker of several, put the marker files together "
                                   "in a folder (one TIFF per marker) and use --kind akoya")
@@ -1871,6 +1991,42 @@ def _unit(cands: list[dict], extras: list[str]) -> dict:
     return rep
 
 
+_XEN_STAIN = re.compile(r"^(ch\d{4}_.+|morphology_focus_\d{4})\.ome\.tiff?$", re.I)
+
+
+def _inner_folder(t: Tree) -> tuple[str, str, str] | None:
+    """(folder name, kind, output name) when the folder given is one that sits inside an instrument's
+    output (MERSCOPE images/, Xenium morphology_focus/, Visium HD square_008um/ ...), else None."""
+    f, d, name = t.f(""), t.d(""), norm(t.name(""))
+    tables = {s for s in ("detected_transcripts", "cell_by_gene", "cell_metadata") if _table(f, s)}
+    if any(_MOSAIC.match(n) for n in f) and not tables:
+        return "images", "merscope", "MERSCOPE"
+    if {"cell_by_gene", "cell_metadata"} <= tables and "detected_transcripts" not in tables \
+            and not any(_MOSAIC.match(n) for n in t.f("images")):
+        return "vpt-run", "merscope", "MERSCOPE"
+    tifs = [n for n in f if _is_tiff(n)]
+    if name == "morphology_focus" or (tifs and all(_XEN_STAIN.match(n) for n in tifs) and not d):
+        return "morphology_focus", "xenium", "Xenium"
+    if name == "cell_feature_matrix":
+        return "cell_feature_matrix", "xenium", "Xenium"
+    if "filtered_feature_bc_matrix.h5" in f and "tissue_positions.parquet" in t.f("spatial") and "binned_outputs" not in d:
+        try:
+            sf = json.loads(Path(t.path("spatial", "scalefactors_json.json")).read_text(encoding="utf-8")) if t.real else {}
+        except (OSError, ValueError):
+            sf = {}
+        if _SQUARE.match(name) or (isinstance(sf, dict) and "bin_size_um" in sf):
+            return (name if _SQUARE.match(name) else "square_008um"), "visium", "Visium HD"
+    if any(_SQUARE.match(norm(x)) for x in d) and "spatial" not in d and not f:
+        return "binned_outputs", "visium", "Visium HD"
+    if "scalefactors_json.json" in f and any(n in f for n in _POSITIONS + ("tissue_hires_image.png",)) \
+            and not any(n.lower().endswith(".h5") for n in f):
+        return "spatial", "visium", "Visium"
+    fovs = sum(1 for n in f if _CX_FOV.search(n))
+    if (name in _CX_IMG or name in _CX_OTHER or fovs >= 3) and not any(_CX_TABLE.match(norm(n)) for n in f) and not d:
+        return (t.name("") if name in _CX_IMG or name in _CX_OTHER else "CellComposite"), "cosmx", "CosMx"
+    return None
+
+
 def detect(path, kind: str | None = None, overrides: dict | None = None,
            max_depth: int = MAX_DEPTH, max_entries: int = MAX_ENTRIES, max_seconds: float = MAX_SECONDS) -> dict:
     """Look at `path` (a folder or one file) and report what dataset(s) it holds.
@@ -1909,10 +2065,10 @@ def detect(path, kind: str | None = None, overrides: dict | None = None,
         t = Tree(p.parent)
         t.single = p.name
         try:
-            t.files[""] = {p.name: p.stat().st_size}
+            t.files[""] = Files({p.name: p.stat().st_size})
         except OSError:
             return done(reason="unreadable", message="this file cannot be read (permissions?)")
-        t.dirs[""] = []
+        t.dirs[""] = Dirs()
         t.n_files = 1
     else:
         t = scan(p, max_depth, max_entries, max_seconds)
@@ -1923,6 +2079,21 @@ def detect(path, kind: str | None = None, overrides: dict | None = None,
     rep["scan"].update(files=t.n_files, folders=len(t.files), truncated=t.truncated, unreadable=t.unreadable[:20],
                        depthLimit=max_depth if t.deep else None)
     cx = Ctx(t, ov)
+
+    # ---- a folder from inside an instrument's output: say so and point one level up
+    inner = None if (want or ov or t.single or not t.real) else _inner_folder(t)
+    if inner:
+        fname, k, word = inner
+        msg = f"This is the '{fname}' folder from inside a {word} output. Use the folder one level up."
+        c = _cand(k, "", f"the '{fname}' folder of a {word} output", "")
+        _ev(c, "the folder given", str(p), f"what a {word} output keeps in its {fname}/ folder")
+        _miss(c, f"the rest of the {word} output (one level up)", None, f"use the folder one level up: {p.parent}")
+        _finish(c, {})
+        todo = [f"use the folder one level up: {_quote(str(p.parent))}"]
+        unit = {"root": "", "path": str(p), "verdict": "incomplete", "reason": "inner-folder", "message": msg, "kind": k,
+                "variant": "", "label": c["label"], "candidates": [_public(c)], "extras": [], "suggestions": todo}
+        return done(verdict="incomplete", reason="inner-folder", message=msg, kind=k, variant="", label=c["label"],
+                    candidates=[_public(c)], datasets=[unit], suggestions=todo)
 
     # ---- zips: read the file list only
     zips: dict[tuple, dict] = {}
@@ -2089,16 +2260,16 @@ def _rel_to(base: str, where: str) -> str:
 def _format_candidate(c: dict, indent: str, base: str) -> list[str]:
     out = []
     for e in c["evidence"]:
-        out.append(f"{indent}found    {e['what']}: {_rel_to(base, e['where'])}" + (f"  ({e['detail']})" if e["detail"] else ""))
+        out.append(f"{indent}Found:      {e['what']}: {_rel_to(base, e['where'])}" + (f"  ({e['detail']})" if e["detail"] else ""))
     for m in c["missing"]:
-        out.append(f"{indent}MISSING  {m['what']}")
+        out.append(f"{indent}Not found:  {m['what']}")
     for ch in c["choices"]:
-        out.append(f"{indent}CHOOSE   {ch['why']}")
+        out.append(f"{indent}Choose:     {ch['why']}")
         for o in ch["options"]:
             extra = ", ".join(x for x in (o.get("sizeText"), (o.get("pixels") or "") + (" px" if o.get("pixels") else ""), o.get("note")) if x)
-            out.append(f"{indent}           {o['path']}  ({extra})")
+            out.append(f"{indent}            {o['path']}  ({extra})")
     for n in c["notes"]:
-        out.append(f"{indent}note     {n}")
+        out.append(f"{indent}Note:       {n}")
     return out
 
 
@@ -2114,21 +2285,17 @@ def format_report(rep: dict, ds_id: str = "<id>", out: str = "<cache>", dest: st
                 L.append(f"{ind}  candidate {i + 1}: {c['label']}  [{c['kind']}]")
             L.extend(_format_candidate(c, ind + ("    " if len(cs) > 1 else "  "), src))
         for x in d.get("extras", []):
-            L.append(f"{ind}  also     {x}")
-        if d["verdict"] == "certain" and brief:
-            L.append(f"{ind}  prepare it with: python prepare.py auto --src {_quote(src)} --id {ds_id} "
+            L.append(f"{ind}  Also:       {x}")
+        if d["verdict"] == "certain":
+            L.append(f"{ind}  Do this:    python prepare.py auto --src {_quote(src)} --id {ds_id} "
                      + (f"--dest {dest}" if d["kind"] == "rnaseq" else f"--out {out}"))
-        elif d["verdict"] == "certain":
-            L.append(f"{ind}  prepare it with:")
-            L.append(f"{ind}    python prepare.py auto --src {_quote(src)} --id {ds_id} "
-                     + (f"--dest {dest}" if d["kind"] == "rnaseq" else f"--out {out}"))
-            L.append(f"{ind}  which runs:")
-            L.append(f"{ind}    {command(cs[0], ds_id, out, dest)}")
+            if not brief:
+                L.append(f"{ind}              (it runs: {command(cs[0], ds_id, out, dest)})")
         elif d.get("suggestions"):
-            L.append(f"{ind}  to go on, add one of these to `prepare.py auto`:" if d["verdict"] == "ambiguous"
-                     else f"{ind}  to go on:")
+            if d["verdict"] == "ambiguous":
+                L.append(f"{ind}  Do this:    add one of these to `prepare.py auto`:")
             for s in d["suggestions"]:
-                L.append(f"{ind}    {s}")
+                L.append(f"{ind}  {'Do this:' if d['verdict'] != 'ambiguous' and s == d['suggestions'][0] else '':10s}  {s}")
 
     if rep["datasets"] and len(rep["datasets"]) > 1:
         L.append(f"  {rep['verdict'].upper()}: {rep['message']}")
@@ -2136,7 +2303,8 @@ def format_report(rep: dict, ds_id: str = "<id>", out: str = "<cache>", dest: st
             L.append(f"  [{i + 1}] {d['path']}")
             one(d, "      ", d["path"], brief=True)
         for x in rep["extras"]:
-            L.append(f"  also     {x}")
+            L.append(f"  Also:       {x}")
+        L.append("  Do this:    prepare each folder above on its own (--src <that folder>)")
     elif rep["datasets"]:
         d = dict(rep["datasets"][0])
         d["extras"] = rep["extras"]
@@ -2144,7 +2312,9 @@ def format_report(rep: dict, ds_id: str = "<id>", out: str = "<cache>", dest: st
     else:
         L.append(f"  {rep['verdict'].upper()}: {rep['message']}")
         for x in rep["extras"]:
-            L.append(f"  also     {x}")
+            L.append(f"  Also:       {x}")
+        if rep["reason"] in ("nothing-recognised", "kind-not-found"):
+            L.append("  Do this:    check the folder against docs/PREPARING_DATA.md, or add --kind <kind> if you know it")
     s = rep["scan"]
     L.append(f"  (looked at {s['files']:,} files in {s['folders']:,} folders in {s['seconds']:.2f} s"
              + (f"; {s['truncated']}" if s["truncated"] else "") + ")")
@@ -2184,19 +2354,3 @@ def option_lines(rep: dict, ds_id: str, name: str = "OPTIONS") -> list[str]:
         elif m["arg"]:
             out.append("  " + m["fix"].replace("add --" + m["arg"], f'set "{m["arg"]}" in {name}["{ds_id}"]:'))
     return out
-
-
-def main(argv=None) -> int:
-    import argparse
-    ap = argparse.ArgumentParser(description="Say what kind of dataset a folder holds (read-only).")
-    ap.add_argument("path")
-    ap.add_argument("--kind", help="only consider this kind: " + ", ".join(KINDS))
-    ap.add_argument("--json", action="store_true")
-    a = ap.parse_args(argv)
-    rep = detect(a.path, kind=a.kind)
-    print(json.dumps(rep, indent=1) if a.json else format_report(rep))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

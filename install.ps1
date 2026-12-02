@@ -11,9 +11,9 @@ What it does:
   1. finds Python 3.12 or 3.13 (the py launcher first, then python on the PATH)
   2. makes a virtual environment in soda-env inside the repository (or reuses it)
   3. upgrades pip in it
-  4. installs the exact package versions in web\SpatialViewer\requirements-lock.txt
-  5. adds what the notebook needs (ipykernel, web\SpatialViewer\requirements-notebook.txt) and
-     registers the environment as the Jupyter kernel "SODA", so VS Code and JupyterLab list it
+  4. installs the exact package versions in web\SpatialViewer\requirements-lock.txt (with
+     ipykernel, ipywidgets and Jupyter for the notebook)
+  5. registers the environment as the Jupyter kernel "SODA", so VS Code and JupyterLab list it
   6. checks that every package imports (tools\check_install.py, about 10 seconds; up to a
      minute right after a fresh install)
 
@@ -34,7 +34,6 @@ $ErrorActionPreference = "Continue"
 $Repo = $PSScriptRoot
 $Lock = Join-Path $Repo "web\SpatialViewer\requirements-lock.txt"
 $Check = Join-Path $Repo "tools\check_install.py"
-$NbReq = Join-Path $Repo "web\SpatialViewer\requirements-notebook.txt"
 if (-not $Venv) { $Venv = Join-Path $Repo "soda-env" }
 $Supported = @("3.12", "3.13")
 
@@ -149,13 +148,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ---------------------------------------------------------------- 5. notebook
-Step "5/6 Notebook support: ipykernel, and the Jupyter kernel SODA"
-& $VenvPy -m pip install --disable-pip-version-check -r $NbReq
-if ($LASTEXITCODE -ne 0) {
-    Fail ("Installing ipykernel failed (see above). Check the internet connection and run this script again.`n" +
-          "         If it says No such file or directory with a long path: Windows limits paths to 260 characters.`n" +
-          "         Move the SODA folder somewhere short, such as C:\soda, and run this script again there.")
-}
+Step "5/6 Notebook support: the Jupyter kernel SODA"
 & $VenvPy -m ipykernel install --user --name soda --display-name "SODA"
 if ($LASTEXITCODE -ne 0) {
     Fail "Registering the Jupyter kernel SODA failed (see above). Please report this with the output."

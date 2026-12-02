@@ -1,7 +1,7 @@
 name: smoke
 
 # Runs only in FIVE-MGI/SODA (the `if:` on each job). In a copy of SODA ("Use this template") both jobs
-# are skipped: they need the lab's test set-up and take 35-45 minutes, so a copy would get a failing run
+# are skipped: they need the maintainers' test set-up and take 35-45 minutes, so a copy would get a failing run
 # on every commit. A copy that wants them can change the repository name in the two `if:` lines.
 
 on:
@@ -45,13 +45,6 @@ jobs:
       - name: Smoke test (the page and the code; the pipeline needs raw data and is skipped here)
         run: soda-env/bin/python tests/smoke_test.py --root "$RUNNER_TEMP/smoke"
 
-      # The desktop app's launcher from source (app/soda_app.py): selftest and the python stand-in. Prepare,
-      # Check, the viewer server and the home page need the public raw data (--raw-data), which the runner
-      # does not have: SKIPPED with one line. Runs even if the smoke test failed, so both results show.
-      - name: Desktop app test (tests/app_test.py, from source)
-        if: success() || failure()
-        run: soda-env/bin/python tests/app_test.py --work "$RUNNER_TEMP/app-test"
-
       # A prepare or export that fails part-way leaves no manifest.json, so the next batch run does it again;
       # batch.py's failure reasons. A small TIFF made by the test itself, no data needed (about 15 s).
       - name: Batch resume after a failure (tests/resume_test.py)
@@ -66,7 +59,6 @@ jobs:
           path: |
             ${{ runner.temp }}/smoke/smoke_test.log
             ${{ runner.temp }}/smoke/smoke_test_summary.json
-            ${{ runner.temp }}/app-test/app_test.log
 
   # The browser tests on the hosted public exports (tests/test_data.js): xenium_pub, visiumhd_pub,
   # phenocycler_pub and merscope_2 from https://fivestore.blob.core.windows.net/soda/examples/.
@@ -159,7 +151,7 @@ jobs:
         run: node tests/prepare_browser_test.js --browsers chromium,webkit --shots "$RUNNER_TEMP/shots/prepare"
 
       # Open a folder on this computer (localdata.js): a tiny export made by SODA's own Python from made-up numbers,
-      # checked in (tests/fixtures/localfolder), opened from the disk as a folder, a .zip and a folder handle
+      # checked in (tests/fixtures/localfolder/export.zip, unpacked to a temporary folder), opened from the disk as a folder, a .zip and a folder handle
       - name: localfolder_browser_test.js (Open a folder on this computer)
         if: success() || failure()
         run: node tests/localfolder_browser_test.js --browsers chromium,webkit

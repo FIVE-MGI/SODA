@@ -37,7 +37,7 @@ if (!pw) { try { pw = require("playwright"); } catch (e) { /* none */ } }
 if (!pw) { console.log("SKIPPED: playwright is not installed (see the top of this file)"); process.exit(0); }
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".bin": "application/octet-stream" };
-const { sendFile, preflight } = require("./static_files");
+const { sendFile, preflight } = require("./test_data");
 // root null: the data root (tests/test_data.js), read from its folder or passed on to its URL
 function serve(root, port) {
   return new Promise((resolve) => {

@@ -15,7 +15,7 @@ its molecules are drawn on a transcript-density background, as for a folder with
 
 Xenium coordinates are µm in the frame of the morphology images, origin at the top-left
 corner of the full-resolution image, so pixel = µm / pixel_size (the same transform Xenium
-Explorer and FIVE Atlas use; no affine). Without images the background keeps that frame: its pixels
+Explorer uses; no affine). Without images the background keeps that frame: its pixels
 are a whole number of morphology pixels (k x pixel_size, about --background-um), origin at Xenium's 0, 0.
 
 Cells become an ordinary expression layer (expr.build_cell_layer), so the whole-section
@@ -63,7 +63,8 @@ def is_transcripts_store(name: str) -> bool:
 
 
 def _child(folder, name: str):
-    return Path(folder) / name
+    from detect import find_name
+    return find_name(folder, name) or Path(folder) / name
 
 
 def _exists(p) -> bool:
@@ -75,9 +76,11 @@ def _is_dir(p) -> bool:
 
 
 def _first(folder, *names):
+    """The first of `names` in `folder`, matched as detect.norm() does (case, " (1)", .csv.gz = .csv)."""
+    from detect import find_name
     for n in names:
-        p = _child(folder, n)
-        if _exists(p):
+        p = find_name(folder, n)
+        if p is not None:
             return p
     return None
 
@@ -189,7 +192,7 @@ def read_cells(inp: dict, log=print) -> dict | None:
         return None
     t0 = time.time()
     X, bc, names, types = read_matrix(inp)
-    keep = np.array([t.strip().lower() in GENE_FEATURE_TYPES and not is_control(n) for n, t in zip(names, types)])
+    keep = np.array([t.strip().lower() in GENE_FEATURE_TYPES and not is_control(n) for n, t in zip(names, types)], bool)
     n_ctrl = int((~keep).sum())
     X = X[:, np.flatnonzero(keep)].tocsr()
     genes = [n for n, k in zip(names, keep) if k]
@@ -231,7 +234,7 @@ def _open_zarr(path, log=print):
 def zarr_genes(root) -> tuple[list[str], np.ndarray]:
     """Gene names indexed by gene_identity, and which of them are genes (not controls)."""
     names = [str(n) for n in _attr_list(root.attrs["gene_names"])]
-    keep = np.array([not is_control(n) for n in names])
+    keep = np.array([not is_control(n) for n in names], bool)
     if "gene_category" in root:                                   # (genes x flags), flag 0 = is_gene
         try:
             cols = _attr_list(root["gene_category"].attrs.get("column_names", []))
@@ -299,7 +302,7 @@ def open_transcripts(inp: dict, qv_min: float, stats: dict, log=print):
         names = parquet_genes(f)
         if hasattr(f, "seek"):
             f.seek(0)
-        keep = np.array([not is_control(n) for n in names])
+        keep = np.array([not is_control(n) for n in names], bool)
         return names, keep, parquet_batches(f, names, qv_min, stats), "transcripts.parquet", (lambda: None)
     root, close = _open_zarr(src, log=log)
     names, keep = zarr_genes(root)
@@ -484,7 +487,7 @@ def plan(args, log=print) -> Plan:
     P.folder = folder
     if folder is not None:
         P.inp = inp = find_inputs(folder)
-        stains = sorted((folder / "morphology_focus").glob("*.ome.tif*"))
+        stains = sorted(_child(folder, "morphology_focus").glob("*.ome.tif*"))
         xpx = pixel_size(folder)
 
     if stains:

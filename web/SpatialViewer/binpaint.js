@@ -33,17 +33,18 @@
 // Genes always come through the source object (viewer.js S.src.gene: loose files or a packed file
 // alike); their values are put on positions.bin rows by position, as the UMAP does.
 //
-// The section is in the View tab (layout.js), under More options. While it colours the bins, the genes'
-// own density is not drawn (one colour per bin, as Colour by cluster does); a colour by cluster or
-// cell type in the Clusters section (Analyze tab) wins over it, and the section says so. The tissue view draws its own
+// Its three choices (A value per bin, Two genes, Gene set score) are in the one Colour bins by menu (#colorBy, the
+// Colour and clusters section of the Analyze tab), with genes, clusters and cell types; viewer.js handles the menu and
+// calls setMode. The boxes each choice needs are built here and sit right under the menu. While it colours the bins,
+// the genes' own density is not drawn (one colour per bin, as Colour by cluster does); a colouring by cluster or cell
+// type picked in the menu wins over it (a link from before the one menu can hold both). The tissue view draws its own
 // dots here (layer()); the UMAP, Side by side and the cell outlines take the same colours per row
 // through viewer.js's gene mix (mix()).
 //
 // The state travels in Save JSON and in "Copy link to this view" as the view block's `paint` entry
 // (viewlink.js extend()): absent in older files and links, which then open with nothing coloured.
 //
-// Rows are positions.bin rows throughout. Only unsigned typed arrays here: the de-identification
-// check reads the signed names as sample IDs.
+// Rows are positions.bin rows throughout.
 /* exported SodaPaint */
 (function () {
   "use strict";
@@ -78,7 +79,7 @@
     return { ds: null, key: null, seq: 0, mode: "off", cols: [], col: null, scale: "lin", lo: null, hi: null,
              auto: true, cur: null, pos: null, rowOf: null, colors: null, t: null, rgb: null, ver: 0, busy: null,
              genes: new Map(), pair: { a: null, b: null, ta: null, tb: null, view: "classes" }, pd: null,
-             set: { genes: [], type: "" }, lists: null };
+             set: { genes: [], type: "" }, lists: null, avail: false };
   }
   const W = () => (api && api.words ? api.words() : { bin: "bin", bins: "bins", Bins: "Bins", gene: "gene", Gene: "Gene", genes: "genes" });
   const say = (t) => t.replace(/\bbins\b/g, W().bins).replace(/\bbin\b/g, W().bin);
@@ -91,12 +92,12 @@
   const rgbCss = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
   // ---- the section ---------------------------------------------------------------------------------
+  // the menu's option of a mode (viewer.js's #colorBy holds them all)
+  const opt = (v) => $("colorBy").querySelector(`option[value=${v}]`);
   function buildDom() {
-    const sec = document.createElement("section");
-    sec.className = "panel"; sec.id = "panelPaint"; sec.dataset.tab = "view"; sec.hidden = true;
-    sec.innerHTML = `<h2>Colour by a value</h2>
-      <label class="row slim"><span>Colour by</span><select id="paintMode" title="What colours the bins: nothing (the genes as picked above), one value per bin, or where two genes are expressed">
-        <option value="off">Nothing (genes as picked)</option><option value="value">A value per bin</option><option value="pair">Two genes</option><option value="set">Gene set score</option></select></label>
+    const sec = document.createElement("div");
+    sec.id = "paintBox"; sec.className = "paint-box";
+    sec.innerHTML = `
       <div id="paintValueBox" hidden>
         <label class="row slim"><span>Value</span><select id="paintCol"></select></label>
       </div>
@@ -123,10 +124,9 @@
         </div>
       </div>
       <div id="paintMsg" class="meta paint-msg" role="status"></div>`;
-    const side = $("sidebar");
-    if (window.SodaLayout) { side.appendChild(sec); window.SodaLayout.adopt(sec); }
-    else { const after = $("panelGenes"); if (after) after.after(sec); else side.appendChild(sec); }
-    $("paintMode").onchange = (e) => setMode(e.target.value);
+    // right under the Colour bins by menu
+    const row = $("colorBy").closest("label") || $("colorBy");
+    row.after(sec);
     $("paintCol").onchange = (e) => setCol(e.target.value);
     $("paintScale").onchange = (e) => { P.scale = e.target.value === "log" ? "log" : "lin"; recolor(); };
     const num = (el) => { const v = parseFloat(el.value); return Number.isFinite(v) ? v : null; };
@@ -183,7 +183,6 @@
     P.cols = columnsOf(e, key, src);
     const sel = $("paintCol");
     sel.innerHTML = P.cols.map((c) => `<option value="${esc(c.id)}">${esc(say(c.label))}${c.unit && !/^(genes|targets|nuclei)$/.test(c.unit) ? ` (${esc(c.unit)})` : ""}</option>`).join("");
-    const opt = (v) => $("paintMode").querySelector(`option[value=${v}]`);
     opt("value").hidden = opt("value").disabled = !P.cols.length;
     opt("pair").hidden = opt("pair").disabled = !hasGenes();
     opt("pair").textContent = `Two ${W().genes}`;
@@ -192,7 +191,7 @@
     $("paintSetGenes").placeholder = `${W().Gene} names, separated by spaces, commas or new lines`;
     $("paintSetType").innerHTML = `<option value="">Your own list</option>`;
     $("paintLblA").textContent = `${W().Gene} A`; $("paintLblB").textContent = `${W().Gene} B`;
-    $("panelPaint").hidden = !P.cols.length && !hasGenes();
+    P.avail = !!(dsId && key) && (P.cols.length > 0 || hasGenes());
     $("paintGeneA").value = $("paintGeneB").value = ""; $("paintThrA").value = $("paintThrB").value = "";
     if (!keep || keep.mode !== "set") $("paintSetGenes").value = "";
     msg("");
@@ -205,13 +204,12 @@
     } else if (keep && keep.mode === "set" && hasGenes() && keep.set.genes.length) {
       P.set = { genes: keep.set.genes, type: "" };           // a cell type's list is per dataset: kept as a plain list
       setMode("set", true);
-    } else { $("paintMode").value = "off"; sync(); }
+    } else sync();
   }
 
   // keep: put back a state (a layer switch, a link) rather than start the mode afresh
   async function setMode(m, keep) {
-    P.mode = MODES.includes(m) && !$("paintMode").querySelector(`option[value=${m}]`).disabled ? m : "off";
-    $("paintMode").value = P.mode;
+    P.mode = MODES.includes(m) && (m === "off" || !opt(m).disabled) ? m : "off";
     if (P.mode === "value") await setCol(keep && P.cols.some((c) => c.id === P.col) ? P.col : P.cols[0].id, !!keep);
     else if (P.mode === "pair") await pairLoad();
     else if (P.mode === "set") {
@@ -304,7 +302,7 @@
     inp.value = n;
     if (P.pair[w] === n && P.pd) return;
     P.pair[w] = n; P.pair[`t${w}`] = null;
-    if (P.mode !== "pair") { P.mode = "pair"; $("paintMode").value = "pair"; }
+    if (P.mode !== "pair") P.mode = "pair";
     await pairLoad();
   }
   async function pairLoad() {
@@ -409,7 +407,7 @@
     const seq = P.seq, want = [], missing = [];
     for (const x of list) { const n = lookup(x); if (n) { if (!want.includes(n)) want.push(n); } else if (!missing.includes(x)) missing.push(x); }
     if (want.length > MAX_SET) want.length = MAX_SET;
-    if (P.mode !== "set") { P.mode = "set"; $("paintMode").value = "set"; }
+    if (P.mode !== "set") P.mode = "set";
     P.set = { genes: want, type: type || "" };
     const gone = () => (missing.length ? `Not in this layer, left out: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? ` and ${missing.length - 8} more` : ""}.` : "");
     if (!want.length) {
@@ -490,11 +488,13 @@
     api.render();
   }
   function sync() {
-    const on = P.mode !== "off";
-    $("paintValueBox").hidden = P.mode !== "value";
-    $("paintPairBox").hidden = P.mode !== "pair";
-    $("paintRangeBox").hidden = !((P.mode === "value" || P.mode === "set") && P.cur);
-    $("paintSetBox").hidden = P.mode !== "set";
+    // the boxes of the mode picked in the menu (none while the menu shows clusters or cell types)
+    const m = api.overridden() ? "off" : P.mode;
+    $("paintValueBox").hidden = m !== "value";
+    $("paintPairBox").hidden = m !== "pair";
+    $("paintRangeBox").hidden = !((m === "value" || m === "set") && P.cur);
+    $("paintSetBox").hidden = m !== "set";
+    $("paintMsg").hidden = m === "off";
     $("paintScaleRow").hidden = P.mode === "set";
     $("paintScale").value = P.scale;
     $("paintLo").value = P.lo === null ? "" : String(+P.lo.toPrecision(6));
@@ -513,8 +513,7 @@
         if (document.activeElement !== el) el.value = Number.isFinite(P.pair[`t${w}`]) ? String(P.pair[`t${w}`]) : "";
       }
     }
-    if (on && api.overridden()) msg(say("The bins are coloured by the Clusters section's choice (Analyze tab): set Colour bins by back to genes there to see this colouring."));
-    else if ($("paintMsg").textContent.startsWith("The bins are coloured")) msg("");
+    if (api.changed) api.changed();
   }
 
   // ---- what viewer.js draws --------------------------------------------------------------------------
@@ -602,7 +601,7 @@
   function summary() {
     if (P.mode === "pair" && P.pd) return `${P.pd.a} + ${P.pd.b}`;
     if (P.mode === "set" && P.cur) return `${W().gene} set (${P.cur.genes.length})`;
-    if (P.mode === "off" || !P.cur) return $("panelPaint") && !$("panelPaint").hidden ? "off" : "";
+    if (P.mode === "off" || !P.cur) return "";
     return say(P.cur.label).toLowerCase();
   }
 
@@ -646,13 +645,13 @@
       if (!a || !b || !hasGenes()) { notes.push(`Not in this layer: ${[!a ? x.a : null, !b ? x.b : null].filter(Boolean).join(", ") || "its genes"}: not coloured by two genes.`); await setMode("off"); return notes; }
       P.pair = { a, b, ta: Number.isFinite(x.ta) ? x.ta : null, tb: Number.isFinite(x.tb) ? x.tb : null, view: PAIR_VIEWS.includes(x.pv) ? x.pv : "classes" };
       pairPal = PAIR_PALS.includes(x.pc) ? x.pc : "mg";             // a link or file from before the choice: the default
-      P.mode = "pair"; $("paintMode").value = "pair";
+      P.mode = "pair";
       await pairLoad();
       return notes;
     }
     if (x.m === "set") {
       if (!hasGenes() || !Array.isArray(x.g) || !x.g.length) { notes.push(`This layer has no ${W().genes}: not coloured by a set.`); await setMode("off"); return notes; }
-      P.mode = "set"; $("paintMode").value = "set";
+      P.mode = "set";
       if (Number.isFinite(x.lo) && Number.isFinite(x.hi)) { P.lo = x.lo; P.hi = x.hi; P.auto = false; } else { P.auto = true; P.lo = P.hi = null; }
       $("paintSetGenes").value = x.g.join(", ");
       await loadLists();
@@ -667,7 +666,7 @@
     P.col = x.col;
     P.scale = x.sc === "log" ? "log" : "lin";
     if (Number.isFinite(x.lo) && Number.isFinite(x.hi)) { P.lo = x.lo; P.hi = x.hi; P.auto = false; } else { P.auto = true; P.lo = P.hi = null; }
-    P.mode = "value"; $("paintMode").value = P.mode;
+    P.mode = "value";
     await setCol(x.col, true);
     return notes.map(say);
   }
@@ -678,7 +677,8 @@
       buildDom();
       if (window.SodaViewLink && window.SodaViewLink.extend) window.SodaViewLink.extend({ key: "paint", capture, clean, apply });
     },
-    onLayer, active, layer, mix, tip, keyHtml, legend, summary, valueAt,
+    onLayer, active, layer, mix, tip, keyHtml, legend, summary, valueAt, setMode,
+    mode: () => P.mode, available: () => !!P.avail,
     // tests
     _state: () => P,
     _pal: () => ({ id: pairPal, ...PAL[pairPal] }),

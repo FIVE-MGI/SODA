@@ -6,7 +6,7 @@
   "routes": [
     { "route": "/*.{py,pyc,ps1,md,csv,password}", "statusCode": 404 },
     { "route": "/requirements.txt", "statusCode": 404 },
-    { "route": "/requirements-clustering.txt", "statusCode": 404 },
+    { "route": "/requirements-lock.txt", "statusCode": 404 },
     { "route": "/.password", "statusCode": 404 },
     { "route": "/.venv/*", "statusCode": 404 },
     { "route": "/soda-env/*", "statusCode": 404 },

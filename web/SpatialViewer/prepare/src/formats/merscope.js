@@ -14,6 +14,7 @@
 // for .parquet copies. Outlines (cell_boundaries*) are found (findBoundaries) but drawn by the shapes hook.
 
 import { createCsrBuilder } from '../expr/csr.js';
+import { FileProblem } from '../input/errors.js';
 import { buildCellLayer } from '../expr/layer.js';
 import { MoleculeWriter } from '../expr/molecules.js';
 import { F, cmpCodepoint, median, percentileSorted } from '../expr/num.js';
@@ -145,7 +146,7 @@ async function readCellTable(entry, readers) {
   const idc = pick(t.names, 'EntityID', 'cell', 'cell_id') || t.names[0];
   const cols = {};
   for (const k of ['center_x', 'center_y', 'min_x', 'max_x', 'min_y', 'max_y', 'volume']) cols[k] = pick(t.names, k);
-  if (!(cols.center_x && cols.center_y)) throw new Error(`[merscope] ${baseOf(entry.path)}: no center_x / center_y columns`);
+  if (!(cols.center_x && cols.center_y)) throw new FileProblem(`${baseOf(entry.path)} has no center_x and center_y columns, so the cells cannot be placed. Use the cell_metadata.csv that MERSCOPE made.`);
   const floats = Object.values(cols).filter(Boolean);
   const parts = Object.fromEntries(floats.map((c) => [c, []]));
   const ids = [];
@@ -413,7 +414,7 @@ export async function planMerscope({ tree, readers, z = null, cellsDir = null, i
     const zs = [...mos.keys()].sort((a, b) => a - b);
     let zz = z;
     if (zz == null) zz = zs[Math.floor(zs.length / 2)];
-    else if (!mos.has(zz)) throw new Error(`[merscope] --z ${zz}: no mosaic for that plane (found z = ${zs})`);
+    else if (!mos.has(zz)) throw new FileProblem(`There is no stain image for z plane ${zz}. The planes here are ${zs.join(', ')}: pick one of those.`);
     const stains = mos.get(zz);
     const rank = (s) => (STAIN_ORDER.includes(s.toLowerCase()) ? STAIN_ORDER.indexOf(s.toLowerCase()) : STAIN_ORDER.length);
     const order = [...stains.keys()].sort((a, b) => rank(a) - rank(b) || cmpCodepoint(a.toLowerCase(), b.toLowerCase()));

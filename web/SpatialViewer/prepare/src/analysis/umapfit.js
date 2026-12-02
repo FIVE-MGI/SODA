@@ -3,8 +3,7 @@
 // Node and in browser workers. The algorithm, arithmetic order and draws from the random function are
 // SODA's; changes here:
 //   - ES module exports instead of self.SodaUmapFit;
-//   - the heap index array is an Int32Array (SODA kept a plain Array only because its deid scanner read
-//     signed typed-array names as sample IDs; this project has no such scanner);
+//   - the heap index array is an Int32Array (SODA keeps a plain Array);
 //   - opt.nEpochs overrides umap-js's epoch count (the section pipeline passes umap-learn's: 500 up to
 //     10,000 rows, else 200 - what SODA's export ran);
 //   - no abParams (needs the umap-js library): a and b are passed in (umap-learn's find_ab_params

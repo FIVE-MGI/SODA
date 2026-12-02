@@ -120,10 +120,12 @@
       </section>
 
       <section class="panel" id="panelUmap" data-tab="analyze" hidden>
-        <h2>Clusters &amp; selection</h2>
+        <h2>Colour and clusters</h2>
         <div id="umapNote" class="meta umap-note"></div>
+        <!-- one menu for every way to colour the bins; what each choice needs shows under it (binpaint.js adds
+             the boxes of the last three right after this row) -->
         <label class="row slim"><span id="lblColorBy">Colour bins by</span>
-          <select id="colorBy"><option value="gene">Genes (picked in View)</option><option value="cluster">Clusters (Leiden)</option><option value="celltype" hidden disabled>Suggested cell type</option></select></label>
+          <select id="colorBy"><option value="gene">Genes (picked in View)</option><option value="cluster">Clusters (Leiden)</option><option value="celltype" hidden disabled>Suggested cell type</option><option value="value" hidden disabled>A value per bin</option><option value="pair" hidden disabled>Two genes</option><option value="set" hidden disabled>Gene set score</option></select></label>
         <label class="row slim" id="rowRes" hidden><span title="Which clustering colours the bins: SODA's Leiden clusters (a higher resolution splits the bins into more, smaller clusters) or one that came with the data">Clustering</span>
           <select id="clusterRes" title="SODA's Leiden clusters (a higher resolution splits the bins into more, smaller clusters) or one that came with the data"></select></label>
         <div id="clusterTools" class="btnrow cl-tools" hidden>
@@ -131,14 +133,6 @@
           <span class="meta">Click a cluster to highlight it</span>
         </div>
         <div id="clusterLegend" class="legend cl-legend"></div>
-        <div class="sub-h" id="subSel">Highlight bins on tissue + UMAP</div>
-        <div class="btnrow">
-          <button id="selBox" title="Drag a rectangle over the dots (Shift adds to the selection, Esc stops)">Box</button>
-          <button id="selFree" title="Hold and draw around the dots (Shift adds to the selection, Esc stops)">Freehand</button>
-        </div>
-        <label class="row slim check touch-only"><input id="selAdd" type="checkbox" /><span>Add to the selection (Shift on a computer)</span></label>
-        <div id="selMsg" class="meta sel-msg"></div>
-        <div id="lassoOff" class="meta lasso-off" hidden>Draw a region (a new UMAP of only the area you draw) needs a newer export of this dataset for marker squares (prepare.py export writes its mat/ folder).</div>
       </section>
 
       <!-- per-bin QC filter (qc.js): histograms of binqc/ values with min / max thresholds; hidden for older exports -->
@@ -153,29 +147,38 @@
       </section>
       <section class="panel" id="panelLasso" data-tab="analyze" hidden>
         <h2>Draw a region <span id="lassoCount" class="count"></span></h2>
-        <div class="btnrow">
-          <button id="lassoCircle" title="Drag from the centre outwards (Esc to stop)">Circle</button>
-          <button id="lassoFree" title="Hold and draw around the bins (Esc to stop)">Freehand</button>
-          <button id="lassoClear" title="Remove every shape">Clear</button>
+        <!-- the one drawing toolbar (viewer.js drawSetTool), for whichever view is drawn on: on the tissue a drawing
+             is a shape of Draw a region, on a UMAP it selects dots; + (or Shift) adds to the selection -->
+        <div id="drawBar" class="btnrow draw-bar" role="group" aria-label="Drawing tools">
+          <button id="selBox" type="button" aria-pressed="false" title="Drag a rectangle (Esc stops)">Box</button>
+          <button id="lassoCircle" type="button" aria-pressed="false" title="Drag from the centre outwards (Esc stops)">Circle</button>
+          <button id="lassoFree" type="button" aria-pressed="false" title="Hold and draw around the bins (Esc stops)">Freehand</button>
+          <button id="drawAdd" type="button" aria-pressed="false" title="Add to the selection instead of starting a new one (Shift on a computer)">+</button>
         </div>
-        <div id="lassoShapes" class="list lasso-shapes"></div>
-        <label class="row slim"><span>Dots</span>
-          <select id="lassoMode"><option value="bins">One per bin</option><option value="shapes">One per shape (summed)</option></select></label>
-        <label class="row slim"><span>Seed</span><input id="lassoSeed" type="text" inputmode="numeric" value="42" /></label>
-        <label class="row slim"><span title="Leiden resolution. auto = the finest resolution whose clusters reproduce across reseeded and subsampled runs; a number = that resolution (a higher number gives more, smaller clusters); 0 = no clustering">Resolution</span>
-          <input id="lassoRes" type="text" inputmode="decimal" value="auto" title="Leiden resolution. auto = the finest resolution whose clusters reproduce across reseeded and subsampled runs; a number = that resolution (a higher number gives more, smaller clusters); 0 = no clustering" /></label>
         <div class="btnrow">
-          <button id="lassoRun">Run UMAP</button>
-          <button id="lassoCancel" hidden>Cancel</button>
+          <button id="lassoClear" type="button" title="Remove every shape and the selection">Clear</button>
+          <span id="lassoRunBox" class="run-box"><button id="lassoRun" type="button">Run UMAP</button><button id="lassoCancel" type="button" hidden>Cancel</button></span>
         </div>
         <div id="lassoMsg" class="meta lasso-msg"></div>
-        <div class="btnrow">
-          <button id="lassoSaveJson" title="Shapes, layer, seed and every parameter: rerun it later">Save JSON</button>
-          <button id="lassoSaveCsv" title="bin row, shape, UMAP x/y (no barcodes)">Save CSV</button>
-          <button id="lassoLoadBtn">Load JSON</button>
-          <input id="lassoLoad" type="file" accept=".json,application/json" hidden />
+        <div id="selMsg" class="meta sel-msg"></div>
+        <div id="lassoOff" class="meta lasso-off" hidden>Draw a region (a new UMAP of only the area you draw) needs a newer export of this dataset for marker squares (prepare.py export writes its mat/ folder).</div>
+        <!-- what only a Draw a region layer has (hidden on a layer it cannot run on: the toolbar then selects only) -->
+        <div id="drawRegionBox" hidden>
+          <div id="lassoShapes" class="list lasso-shapes"></div>
+          <label class="row slim"><span>Dots</span>
+            <select id="lassoMode"><option value="bins">One per bin</option><option value="shapes">One per shape (summed)</option></select></label>
+          <label class="row slim"><span>Seed</span><input id="lassoSeed" type="text" inputmode="numeric" value="42" /></label>
+          <label class="row slim"><span title="Leiden resolution. auto = the finest resolution whose clusters reproduce across reseeded and subsampled runs; a number = that resolution (a higher number gives more, smaller clusters); 0 = no clustering">Resolution</span>
+            <input id="lassoRes" type="text" inputmode="decimal" value="auto" title="Leiden resolution. auto = the finest resolution whose clusters reproduce across reseeded and subsampled runs; a number = that resolution (a higher number gives more, smaller clusters); 0 = no clustering" /></label>
+          <!-- layout.js moves these to Share, Save and load -->
+          <div class="btnrow">
+            <button id="lassoSaveJson" type="button" title="Shapes, layer, seed and every parameter: rerun it later">Save JSON</button>
+            <button id="lassoLoadBtn" type="button">Load JSON</button>
+            <input id="lassoLoad" type="file" accept=".json,application/json" hidden />
+            <button id="lassoSaveCsv" type="button" title="bin row, shape, UMAP x/y (no barcodes)">Save CSV</button>
+          </div>
+          <div id="lassoNote" class="meta"></div>
         </div>
-        <div id="lassoNote" class="meta"></div>
       </section>
 
       <section class="panel" id="panelRna" data-tab="view" hidden>
@@ -241,18 +244,17 @@
 
     <main class="main">
       <div id="viewport"></div>
-      <div id="drawPad" class="draw-pad" hidden></div>
       <div id="selPad" class="draw-pad" hidden><svg id="selSvg" class="sel-svg"></svg></div>
       <div id="sbsCaps" class="sbs-caps" hidden><span class="cap-l">Tissue</span><span class="cap-r" id="sbsCapUmap">UMAP · whole section</span></div>
       <div id="viewSwitch" class="view-switch" hidden>
         <span class="seg"><button data-v="tissue" title="The bins where they sit on the slide">Tissue</button><button data-v="sbs" title="The tissue on the left and the UMAP on the right, linked: hover, highlight or select in one and the same bins light up in the other">Side by side</button><button data-v="umap" title="The same bins arranged by similarity (UMAP of the whole section)">UMAP</button></span>
         <button id="flyPlay" class="fly-play" title="Watch every bin move from its place on the tissue to its place in the UMAP">▶ Play</button>
-        <span id="selChip" class="sel-chip" hidden><span id="selChipTxt"></span><button id="selChipShow" title="Frame the lit squares on the slide (from the UMAP view, the dots fly back to the tissue)">Show on slide</button><button id="selChipClear" title="Remove the selection and the highlighted cluster (Esc)">Clear selection</button></span>
+        <span id="selChip" class="sel-chip" hidden><span id="selChipTxt"></span><button id="selChipShow" title="Frame the lit squares, or the drawn shapes, on the slide (from the UMAP view, the dots fly back to the tissue)">Show on slide</button><button id="selChipClear" title="Remove the selection and the highlighted cluster (Esc)">Clear selection</button></span>
       </div>
       <div id="lassoPanel" class="lasso-panel" hidden>
         <div class="lp-head">
           <b id="lpTitle">UMAP of drawn shapes</b>
-          <span class="lp-btns"><span id="lpTool" class="seg" title="How a drag selects dots"><button data-t="box" class="on" title="Drag a rectangle over the dots">Box</button><button data-t="free" title="Draw a loop around the dots">Lasso</button></span><button id="lpAdd" title="Add to the selection (Shift on a computer)">+</button><span id="lpColorBy" class="seg" hidden><button data-c="shape" title="Colour the dots by the shape they came from">Shape</button><button data-c="cluster" title="Colour the dots by Leiden cluster">Cluster</button></span><button id="lpFit" title="Fit">Fit</button><button id="lpClose" title="Hide">×</button></span>
+          <span class="lp-btns"><span id="lpColorBy" class="seg" hidden><button data-c="shape" title="Colour the dots by the shape they came from">Shape</button><button data-c="cluster" title="Colour the dots by Leiden cluster">Cluster</button></span><button id="lpFit" title="Fit">Fit</button><button id="lpClose" title="Hide">×</button></span>
         </div>
         <div id="lpWarn" class="lp-warn" hidden></div>
         <div id="lpHost" class="lp-host"><div id="lpBox" class="lp-box" hidden></div><svg id="lpSvg" class="lp-svg"></svg><div id="lpHint" class="lp-hint" hidden>Drag around dots to light the same squares on the slide</div></div>
@@ -292,10 +294,8 @@
   </div>
   <!-- first, so it also catches a script below that fails to load; draws nothing unless the address has &diag=1 -->
   <script src="diag.js?v=20261119s3"></script>
-  <!-- deck.gl: from vendor/ when `python prepare.py vendor` put it there (the browser checks its SHA-384 and
-       refuses a file that differs), else libs.js writes the same version's CDN tag with the same hash -->
-  <script src="vendor/deck.gl@9.1.12/dist.min.js" integrity="sha384-5HL6K250f0iIGF3yxNktkzN7iXNkWaduwyG3fie9Izlsj535dRJ8qPJ9BbrP28wV" data-soda-lib="deck"></script>
-  <script src="libs.js?v=20261119s3"></script>
+  <!-- deck.gl: libs.js writes its CDN tag, pinned by version and SHA-384 (the browser refuses a file that differs) -->
+  <script src="libs.js?v=20261201v1"></script>
   <script src="site.js?v=20261201p1"></script>
   <script src="config.js?v=20261002e"></script>
   <script src="layout.js?v=20261201j1"></script>

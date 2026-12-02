@@ -46,7 +46,7 @@ libraries (save one section per file), a SpatialData table whose region is a lab
 tables / coordinate systems that leave a choice open (the message names the option), time series, HCS plates.
 
 Privacy: obs names, instance ids and library / element names stay in the cache. Category values and column
-names go through deid.py at export (userclusters.py); the manifest carries no file or element name.
+names are written at export as given (userclusters.py); the manifest carries no file or element name.
 """
 from __future__ import annotations
 
@@ -156,7 +156,7 @@ def read_counts(ad: annstore.AnnFile, which: str | None, tag: str, log):
                 keep &= np.array([v == "gene expression" for v in ft])
         except ValueError:
             pass
-    ctrl = np.array([is_control(n) for n in names])
+    ctrl = np.array([is_control(n) for n in names], bool)
     keep &= ~ctrl
     if not keep.all():
         log(f"[{tag}] {int((~keep).sum())} features left out ({int(ctrl.sum())} control probes, the rest not Gene Expression)")
@@ -1162,7 +1162,7 @@ def _points(ds_dir, el, cs, to_img, size, mpp, args, log, tag):
                 if v is not None and str(v) not in names:
                     names[str(v)] = len(names)
     gene_list = list(names)
-    keep = np.array([not is_control(g) for g in gene_list])
+    keep = np.array([not is_control(g) for g in gene_list], bool)
     w = molecules.MoleculeWriter(gene_list, size, mpp, keep=keep, log=log)
     low_q = read = 0
     for p in parts:

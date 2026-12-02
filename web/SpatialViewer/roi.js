@@ -11,7 +11,6 @@
 //   - Q3 normalisation: geomx.py writes GeomxTools' Q3 normFactors per row into the layer's "q3"
 //     entry at export; one choice (Q3, the default, or counts per 10,000) shared by the gene colours,
 //     the plots (plots.js) and the volcano (volcano.js). An older export has no factors: nothing changes.
-// Only unsigned typed arrays here: the de-identification check reads the signed names as IDs.
 /* exported SodaRoi */
 (function () {
   // ---- Q3 normalisation --------------------------------------------------------------------------

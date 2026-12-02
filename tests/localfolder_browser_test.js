@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Open a folder on this computer (web/SpatialViewer/localdata.js), in Playwright's Chromium, Firefox and WebKit.
 // The page is served with no data (the "No data connected yet" start screen), and a tiny export made by SODA's own
-// Python from made-up numbers (tests/fixtures/localfolder/export, rebuilt by make_tiny_export.py there) is opened from
+// Python from made-up numbers (tests/fixtures/localfolder/export.zip, unpacked into a temporary folder by
+// tests/fixture_zip.js; rebuilt by make_tiny_export.py there) is opened from
 // the disk, as a person would, through the page's own file inputs (Playwright's directory upload on the
 // webkitdirectory input; the folder button uses showDirectoryPicker in Chrome and Edge, which a test cannot drive).
 // In each browser:
@@ -21,7 +22,7 @@
 //   nomanifest a folder with no manifest.json: a plain message that names manifest.json
 //
 //   node tests/localfolder_browser_test.js [--browsers chromium,firefox,webkit] [--shots <dir>] [--ports 8870]
-//                                          [--fixture <export folder>] [--playwright <node_modules>] [--gpu]
+//                                          [--fixture <export folder or .zip>] [--playwright <node_modules>] [--gpu]
 //
 // Playwright is not a dependency of this repo. Install it anywhere (npm i playwright; npx playwright install
 // chromium firefox webkit) and point NODE_PATH or --playwright at its node_modules. Without it the test says
@@ -32,12 +33,13 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
-const { sendFile } = require("./static_files");
+const { sendFile } = require("./test_data");
+const { unpacked } = require("./fixture_zip");
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const REPO = path.resolve(__dirname, "..");
 const PAGE = path.resolve(arg("--page", path.join(REPO, "web", "SpatialViewer")));
-const FIX = path.resolve(arg("--fixture", path.join(__dirname, "fixtures", "localfolder", "export")));
+const FIX = unpacked(path.resolve(arg("--fixture", path.join(__dirname, "fixtures", "localfolder", "export.zip"))), "soda_localfolder_fix_");
 const DS = "tiny_local";
 const SHOTS = arg("--shots", "");
 const PORT = Number(arg("--ports", "0").split(",")[0]) || 0;

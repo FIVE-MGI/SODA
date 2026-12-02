@@ -1,7 +1,7 @@
-// The page: choose data -> "We found ..." -> settings -> where to save -> progress -> done.
-// The work runs in web/pipeline-worker.js (src/pipeline: detection, every format, SODA's static tree).
+// The page: choose data -> what we found + dataset name -> Start (pick where to save) -> done.
+// The work runs in web/pipeline-worker.js (src/pipeline: detection, every format, SODA's static tree). Every
+// sorting message (Found / Not found / Do this / Not used) is built in src/pipeline/detect.js; this page shows it.
 // ?stub=1 (development) runs the old image-only path (runner.js + dev-stub.js) behind the same page.
-import { KINDS, KIND_WORDS, NEEDS } from './src/pipeline/detect.js';
 import { optionsFor, normalizeOptions, suggestId } from './src/pipeline/options.js';
 import { estimateSpace } from './src/pipeline/space.js';
 import { opfsReadFile } from './src/sinks/opfs.js';
@@ -13,6 +13,7 @@ const params = new URLSearchParams(location.search);
 // ends (so switching tabs or leaving can warn), and has no development engine (dev-stub.js is not copied into SODA).
 const EMBED = params.get('embed') === 'soda';
 const STUB = params.has('stub') && !EMBED;
+const TEST = params.has('test');
 const $ = (id) => document.getElementById(id);
 function tellSoda(state) {
   if (!EMBED || window.parent === window) return;
@@ -34,23 +35,18 @@ if (STUB) $('engine-note').textContent = ' (Development mode: fake engine, no re
 
 const HAS_DIR_PICKER = typeof window.showDirectoryPicker === 'function';
 const HAS_SAVE_PICKER = typeof window.showSaveFilePicker === 'function';
-// The SODA page this one sits in (prepare/ is a folder of SODA's page): the address the next steps name.
-const SODA_URL = EMBED ? new URL('../', location.href).href : null;
+// where the result goes: a folder when this browser can write one, else one .zip file (tests may say which)
+const outKind = () => (TEST && window.__tilerOutput) || (HAS_DIR_PICKER ? 'folder' : 'zip');
 
 if (EMBED) {
   document.title = 'Prepare your data - SODA';
   $('title').textContent = 'Prepare your data';
-  $('lead').textContent = 'Turn your files into a dataset SODA can open: microscope images, Visium, Xenium, MERSCOPE, CosMx, '
-    + 'Stereo-seq, GeoMx, single-cell RNA-seq, AnnData, OME-Zarr and SpatialData. It all happens in this browser tab: '
-    + 'your files are not uploaded anywhere.';
+  $('lead').textContent = 'Turn your files into a dataset SODA can open, in this browser tab: your files are not uploaded anywhere.';
   $('keep-open').textContent = 'Keep this browser tab open. You can switch to View, Analyze or Share meanwhile: the work carries on here.';
-  $('foot-text').textContent = "This writes the same files as SODA's own prepare.py and export. Nothing is sent anywhere.";
+  $('foot-text').textContent = 'Nothing is sent anywhere.';
 }
-// Firefox and Safari cannot write into a folder on this computer: say so before anything is chosen.
 if (!HAS_DIR_PICKER) {
-  $('browser-note').textContent = 'In this browser the result can only be saved as one .zip file, which you unzip afterwards. '
-    + 'Google Chrome or Microsoft Edge on a computer can save it straight into a folder instead: faster, less disk space, '
-    + 'and a run that was stopped carries on where it was.';
+  $('browser-note').textContent = 'This browser saves the result as one .zip file, which you unzip afterwards. Google Chrome or Microsoft Edge can save it straight into a folder.';
   $('browser-note').hidden = false;
 }
 
@@ -75,6 +71,8 @@ const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base
 const isTiffName = (n) => /\.(ome\.)?(tiff?|qptiff|btf)$/i.test(n);
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const baseName = (p) => String(p || '').replace(/\/+$/, '').split('/').pop();
+const OK = '\u2713', NO = '\u2717', BUSY = '\u2026';
+const CHOOSE = 'Choose the folder your instrument or Space Ranger made, for example the Xenium output folder.';
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -98,9 +96,10 @@ const STEP_WORDS = {
 let items = [];            // [{ path, file }] everything given, paths relative to what was chosen
 let det = null;            // the worker's 'detected' message
 let candIndex = -1, cand = null;
-let detectAsk = { kind: null, overrides: {} };
+let addInto = '';          // the folder files added with "Add more files..." go to
 let stub = null;           // stub mode: { engine, entries, info, plan }
 let detectToken = 0;
+let running = false, runCtl = null;
 
 // ---- the worker ------------------------------------------------------------------------------
 let W = null, pending = null;
@@ -114,7 +113,15 @@ function worker() {
     else if (m.type === 'error') { const p = pending; pending = null; p?.reject(Object.assign(new Error(m.message), { name: m.name, kind: m.kind, stack2: m.stack })); }
     else handlers[m.type]?.(m);
   };
-  W.onerror = (e) => { const p = pending; pending = null; p?.reject(Object.assign(new Error(e.message || 'the worker stopped'), { kind: 'bug' })); W = null; };
+  // the worker itself failed (it could not start, or it stopped): whatever waits on it fails too
+  W.onerror = (e) => {
+    e.preventDefault?.();
+    const p = pending; pending = null;
+    p?.reject(Object.assign(new Error(e.message || 'The work stopped unexpectedly.'), { kind: 'bug' }));
+    try { W.terminate(); } catch (_) {}
+    W = null;
+  };
+  W.onmessageerror = W.onerror;
   return W;
 }
 function ask(msg) {
@@ -148,6 +155,7 @@ const fromFileList = (list) => Array.from(list).filter((f) => !f.name.startsWith
 
 async function onDrop(ev) {
   ev.preventDefault(); $('drop').classList.remove('over');
+  if (running) return;
   const dt = ev.dataTransfer;
   let list = [];
   try {
@@ -160,44 +168,56 @@ async function onDrop(ev) {
 }
 
 async function pickFolder() {
+  if (running) return;
   if (!HAS_DIR_PICKER) return $('in-folder').click();
   try {
     const h = await window.showDirectoryPicker({ id: 'tiler-in' });
     setStatus('Listing the folder...');
     setItems(await handleItems(h, h.name + '/', []));
-  } catch (e) { if (e.name !== 'AbortError') setStatus('Could not open that folder: ' + e.message, true); }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    console.warn(e);
+    setStatus('This folder could not be opened. Choose it again.', true);
+  }
 }
 
+/** Use these files (add: on top of the ones chosen before, inside `addInto`). Refused while a run is going. */
 function setItems(list, { add = false } = {}) {
+  if (running) return;
   list = list.filter((it) => !baseName(it.path).startsWith('.'));
   if (add) {
+    const pre = addInto ? addInto + '/' : '';
     const have = new Set(items.map((i) => i.path));
-    items = items.concat(list.filter((i) => !have.has(i.path)));
-  } else {
-    items = list;
-    detectAsk = { kind: null, overrides: {} };
-  }
+    items = items.concat(list.map((i) => ({ ...i, path: pre + baseName(i.path) })).filter((i) => !have.has(i.path)));
+  } else items = list;
   runDetect();
 }
 
 // ---- detection -------------------------------------------------------------------------------
 async function runDetect() {
   const token = ++detectToken;
-  det = null; cand = null; candIndex = -1; stub = null;
-  for (const id of ['found', 'options', 'save', 'run', 'error', 'done']) show(id, false);
-  if (!items.length) return setStatus('Nothing was chosen (or only hidden files).', true);
+  det = null; cand = null; candIndex = -1; stub = null; addInto = '';
+  for (const id of ['found', 'save', 'run', 'error', 'done']) show(id, false);
+  if (!items.length) {          // an empty folder (or only hidden files)
+    setStatus('');
+    renderSay({ found: 'no files (the folder is empty).', notFound: '', todo: CHOOSE }, 'unknown');
+    for (const id of ['cands', 'cand-detail', 'warnings']) $(id).replaceChildren();
+    show('size-line', false); show('more-row', false); show('found');
+    return;
+  }
   const total = items.reduce((a, i) => a + i.file.size, 0);
   setStatus(`Looking at ${fmtNum(items.length)} file${items.length > 1 ? 's' : ''} (${fmtBytes(total)})...`);
   try {
-    const m = STUB ? await stubDetect() : await ask({ type: 'detect', items, kind: detectAsk.kind, overrides: detectAsk.overrides });
+    const m = STUB ? await stubDetect() : await ask({ type: 'detect', items });
     if (token !== detectToken) return;
     det = m;
     setStatus('');
     renderFound();
   } catch (e) {
     if (token !== detectToken) return;
+    if (e?.kind === 'refused') { console.warn(e.message); setStatus(e.message, true); return; }
     console.error(e);
-    setStatus(`Sorry, these files could not be read: ${e.message}`, true);
+    setStatus('These files could not be read. Choose them again.', true);
   }
 }
 
@@ -209,91 +229,107 @@ async function stubDetect() {
   const depth = (i) => i.path.split('/').length;
   const minD = Math.min(...arr.map(depth));
   arr = arr.filter((i) => depth(i) === minD).sort((a, b) => natural.compare(baseName(a.path), baseName(b.path)));
-  if (!arr.length) throw new Error('no TIFF files found (development mode reads images only)');
+  if (!arr.length) throw Object.assign(new Error('Development mode reads images only: choose .tif files.'), { kind: 'refused' });
   const engine = await loadEngine({ stub: true });
   const entries = arr.map((i) => ({ file: i.file, name: baseName(i.path) }));
   const { info, plan } = await inspectInputs(engine, entries);
   stub = { engine, entries, info, plan, runner };
   const one = entries.length === 1;
-  const c = { kind: one ? 'tiff' : 'akoya', variant: '', label: one ? 'one image file' : 'one TIFF per marker', root: '', status: 'complete',
-    evidence: [{ what: one ? 'image' : 'images', where: one ? entries[0].name : `${entries.length} files`, detail: '' }], missing: [], choices: [], notes: [],
+  const label = one ? 'an image' : `marker images (one TIFF per marker): ${entries.length} files`;
+  const say = { found: label + '.', notFound: '', todo: 'Check the dataset name, then click Start.' };
+  const c = { kind: one ? 'tiff' : 'akoya', variant: '', label, root: '', status: 'complete', say,
+    evidence: [{ what: one ? 'image' : 'images', where: one ? entries[0].name : `${entries.length} files`, detail: '' }], missing: [], lacks: [], choices: [], notes: [],
     args: { src: one ? entries[0].name : '' }, info: {} };
-  return { rep: { verdict: 'certain', message: `this is ${c.label}`, candidates: [c] }, factsIndex: 0,
+  return { rep: { verdict: 'certain', say, message: say.found, candidates: [c] }, factsIndex: 0,
     facts: { width: info.width, height: info.height, nchannels: info.nchannels, names: info.names, dtype: info.dtype, pixelSizeUm: info.pixelSizeUm,
-      compression: info.describe?.compression ?? null, layout: info.describe?.layout ?? null, spill: info.spillBytes || 0, warnings: info.describe?.warnings || [],
-      colors: plan.colors || [] },
+      spill: info.spillBytes || 0, warnings: info.describe?.warnings || [] },
     inputBytes: entries.reduce((a, e) => a + e.file.size, 0), nFiles: entries.length, storage: await storageInfo() };
 }
 async function storageInfo() {
   try { const e = await navigator.storage.estimate(); return { free: e.quota - e.usage, quota: e.quota }; } catch (_) { return null; }
 }
 
-const VERDICT_CLASS = { certain: 'ok', ambiguous: 'warn', incomplete: 'bad', unknown: 'bad' };
-function filesForPicking(exts = null) {
-  return items.map((i) => i.path).filter((p) => !exts || exts.test(p)).sort(natural.compare);
+// ---- what we found -----------------------------------------------------------------------------
+const SAY_CLASS = { certain: 'ok', partial: 'warn', ambiguous: 'warn', incomplete: 'bad', unknown: 'bad' };
+/** The three lines (plus "Not used"), as detect.js wrote them. */
+function renderSay(say, verdict) {
+  const v = $('verdict');
+  v.className = 'say ' + (SAY_CLASS[verdict] || 'bad');
+  v.replaceChildren();
+  const line = (lbl, text, cls) => { if (text) v.append(el('p', { class: cls }, el('span', { class: 'lbl', text: lbl + ' ' }), el('span', { text }))); };
+  say = say || {};
+  line('Found:', say.found, 'found');
+  line('Not found:', say.notFound, 'notfound');
+  line('Do this:', say.todo, 'todo');
+  line('Not used:', say.unused, 'unused');
 }
 
 function renderFound() {
   const rep = det.rep;
-  const v = $('verdict');
-  v.className = 'verdict ' + (VERDICT_CLASS[rep.verdict] || 'bad');
-  v.textContent = rep.verdict === 'certain' ? `We found: ${rep.label || rep.candidates[0]?.label}.`
-    : rep.verdict === 'ambiguous' && rep.reason === 'open-choice' ? `We found: ${rep.label || rep.candidates[0]?.label}. One thing needs your choice (below).`
-    : rep.verdict === 'ambiguous' ? `We found more than one possibility. ${cap(rep.message)}.`
-    : rep.verdict === 'incomplete' ? `Something is missing. ${cap(rep.message)}.`
-    : `We could not tell what this is. ${cap(rep.message)}.`;
-
+  renderSay(rep.say || { found: rep.message }, rep.verdict);
   const box = $('cands'); box.replaceChildren();
+  $('cand-detail').replaceChildren(); $('warnings').replaceChildren(); show('size-line', false);
+  show('more-row', true);
   const cs = rep.candidates;
+  // where "Add more files..." puts files: the dataset's folder (not inside a .zip, which cannot take more files)
+  const into = (c) => {
+    const p = (c && ((c.missing || [])[0]?.into ?? (c.lacks || [])[0]?.into ?? c.root)) || '';
+    return p.split('/').some((s) => /\.(zip|tar|tgz|tar\.gz)$/i.test(s)) ? '' : p;
+  };
+  addInto = into(cs[0]);
   if (cs.length > 1) {
     const fs = el('fieldset', {}, el('legend', { text: 'Which one should be prepared?' }));
     const ul = el('ul', { class: 'cand-list' });
     let def = cs.findIndex((c) => c.status === 'complete');
     if (def < 0) def = 0;
     cs.forEach((c, i) => {
-      const r = el('input', { type: 'radio', name: 'cand', value: String(i), checked: i === (candIndex >= 0 ? candIndex : def) });
-      r.addEventListener('change', () => pickCandidate(i));
+      const r = el('input', { type: 'radio', name: 'cand', value: String(i), checked: i === def });
+      r.addEventListener('change', () => { addInto = into(c); pickCandidate(i); });
+      const note = c.status !== 'complete' ? ' - something is missing' : (c.lacks || []).length ? ' - some parts are missing' : '';
       ul.append(el('li', {}, el('label', { class: 'radio' }, r, ` ${c.label}`,
-        el('span', { class: 'muted', text: ` in ${c.root || 'what you chose'}${c.status !== 'complete' ? ' (something is missing)' : ''}` }))));
+        el('span', { class: 'muted', text: `${c.root ? ` in '${baseName(c.root)}'` : ''}${note}` }))));
     });
     fs.append(ul); box.append(fs);
-    pickCandidate(candIndex >= 0 ? candIndex : def);
+    addInto = into(cs[def]);
+    pickCandidate(def);
   } else if (cs.length === 1) pickCandidate(0);
-  else {
-    $('cand-detail').replaceChildren();
-    for (const id of ['facts', 'channels', 'warnings']) $(id).replaceChildren();
-    show('channels-wrap', false); show('spill-note', false);
-    show('options', false); show('save', false);
-  }
-  // the "this data is" list
-  const kp = $('kind-pick'); kp.replaceChildren(el('option', { value: '', text: '(let the page decide)' }));
-  for (const k of KINDS) kp.append(el('option', { value: k, text: KIND_WORDS[k] || k, selected: detectAsk.kind === k }));
-  $('not-right').open = rep.verdict !== 'certain';
+  else show('save', false);
   show('found');
 }
 
 function pickCandidate(i) {
   candIndex = i;
   cand = JSON.parse(JSON.stringify(det.rep.candidates[i]));
-  renderCandidate();
-  renderOptions();
-  show('options'); show('save');
-  updateEstimate();
+  const blocked = renderCandidate();
+  if (det.rep.candidates.length > 1) {
+    // the one picked says its own lines under the list
+    const s = cand.say;
+    if (s && (s.notFound || cand.status !== 'complete')) {
+      $('cand-detail').prepend(el('p', { class: 'todo' }, el('span', { class: 'lbl', text: 'Do this: ' }), el('span', { text: cap(s.todo) })));
+    }
+  }
+  const runnable = !blocked && cand.status === 'complete';
+  show('save', runnable);
+  if (runnable) { renderOptions(); updateEstimate(); }
 }
 
+/** The found / not found list and the choices; true when the dataset cannot be prepared as it is. */
 function renderCandidate() {
   const c = cand, box = $('cand-detail'); box.replaceChildren();
   const ul = el('ul', { class: 'ev' });
   for (const e of c.evidence) ul.append(el('li', { class: 'found', text: `${cap(e.what)}: ${e.where === '.' ? 'in what you chose' : e.where}${e.detail ? ` (${e.detail})` : ''}` }));
-  for (const m of c.missing) {
-    const li = el('li', { class: 'missing' }, el('span', { text: `Missing: ${m.what}.${m.fix ? ` To fix: ${m.fix}.` : ''}` }));
-    if (m.arg) li.append(filePicker(m.arg, 'Or choose it from your files:'));
-    ul.append(li);
+  // what is not found is said once, in the message above
+  // the image the run tiles, opened by the worker: one that cannot be opened stops here
+  const f = det.factsIndex === candIndex ? det.facts : null;
+  let blocked = false;
+  if (f && f.error) {
+    const img = c.args.image || c.args.src || 'The image';
+    ul.append(el('li', { class: 'missing', text: `${baseName(Array.isArray(img) ? img[0] : img)} could not be opened. Copy it again, then choose it again.` }));
+    blocked = true;
   }
-  for (const n of c.notes) ul.append(el('li', { class: 'note', text: cap(n) }));
-  box.append(ul);
+  if (ul.children.length) box.append(ul);
   for (const [k, ch] of c.choices.entries()) {
-    const d = el('div', { class: 'choice', role: 'group', 'aria-label': 'A choice to make' }, el('p', { text: cap(ch.why) + (ch.arg ? '' : '.') }));
+    const d = el('div', { class: 'choice', role: 'group', 'aria-label': 'A choice to make' }, el('p', { text: cap(ch.why) }));
     if (ch.arg) {
       // a list argument (probe kits, sheets): tick one or more; otherwise pick one
       const many = (LIST_ARGS[c.kind] || []).includes(ch.arg);
@@ -310,63 +346,32 @@ function renderCandidate() {
         boxes.push(r);
         d.append(el('label', { class: 'radio' }, r, ` ${o.path}`, o.note ? el('span', { class: 'muted', text: ` (${o.note})` }) : null));
       });
-      if (many) d.append(el('p', { class: 'hint', text: 'Tick one or more. Each panel may be ticked only once.' }));
       setChoice(ch.arg, ch.options[0].path);
     }
     box.append(d);
   }
-  if (!c.evidence.length && c.status !== 'complete' && NEEDS[c.kind]) box.append(el('p', { class: 'muted', text: `It needs: ${NEEDS[c.kind]}.` }));
-
-  // facts about the image, when it is a file the worker opened
-  const facts = $('facts'); facts.replaceChildren();
-  const add = (k, val) => facts.append(el('dt', { text: k }), el('dd', { text: val }));
-  const f = det.factsIndex === candIndex ? det.facts : null;
-  add('Files', `${fmtNum(det.nFiles)} file${det.nFiles > 1 ? 's' : ''}, ${fmtBytes(det.inputBytes)} in total`);
-  add('Kind', KIND_WORDS[c.kind] || c.kind);
-  const ol = $('channels'); ol.replaceChildren();
-  const warn = $('warnings'); warn.replaceChildren();
+  // the size of the image, when the worker opened it
   if (f && !f.error && f.width) {
-    add('Size', `${fmtNum(f.width)} x ${fmtNum(f.height)} pixels (${(f.width * f.height / 1e6).toFixed(0)} megapixels)`);
-    add('Channels', String(f.nchannels));
-    const bits = { uint8: 8, int8: 8, uint16: 16, int16: 16, uint32: 32, int32: 32, float32: 32, float64: 64 }[f.dtype] || '?';
-    add('Numbers per pixel', `${bits}-bit ${/float/.test(f.dtype) ? 'decimal' : 'whole'} numbers (${f.dtype})`);
-    if (f.compression) add('Compression', Array.isArray(f.compression) ? [...new Set(f.compression)].join(', ') : String(f.compression));
-    if (f.layout) add('Stored as', typeof f.layout === 'string' ? f.layout : JSON.stringify(f.layout));
-    add('Pixel size', f.pixelSizeUm ? `${f.pixelSizeUm} µm (from the file)` : 'not in the file');
-    (f.names || []).forEach((n, i) => {
-      const sw = el('span', { class: 'sw' }); if (f.colors?.[i]) sw.style.background = f.colors[i];
-      ol.append(el('li', {}, sw, el('span', { text: `${i + 1}. ${n}` })));
-    });
-    for (const w of f.warnings || []) warn.append(el('li', { text: String(w) }));
-  } else if (f && f.error) warn.append(el('li', { text: `The image could not be opened: ${f.error}` }));
-  show('channels-wrap', ol.children.length > 0);
-  const sn = $('spill-note');
-  if (f && f.spill > 0) {
-    let t = `This image is stored as one big compressed block, so it needs about ${fmtBytes(f.spill)} of temporary space while it works: in this browser's own storage when there is room there, otherwise in a hidden temporary folder inside the folder you save to. It is removed when finished or cancelled.`;
-    if (det.storage) t += ` This browser lets the page keep about ${fmtBytes(det.storage.free)} in its own storage.`
-      + (det.storage.free < f.spill * 1.1 ? ' That is not enough here, so save to a folder on a disk with room.' : '');
-    sn.textContent = t; sn.hidden = false;
-  } else sn.hidden = true;
+    $('size-line').textContent = `Size: ${fmtNum(f.width)} x ${fmtNum(f.height)} pixels.`;
+    show('size-line');
+  }
+  const warn = $('warnings'); warn.replaceChildren();
+  for (const w of (f && f.warnings) || []) warn.append(el('li', { text: String(w) }));
+  return blocked;
 }
 
 const LIST_ARGS = { geomx: ['pkc', 'annotation', 'image'], rnaseq: ['obs'] };
 function setChoice(arg, path) {
   cand.args[arg] = (LIST_ARGS[cand.kind] || []).includes(arg) ? [path] : path;
 }
-function filePicker(arg, text) {
-  const sel = el('select', { 'aria-label': `File to use for ${arg}` }, el('option', { value: '', text: '(choose a file)' }));
-  for (const p of filesForPicking()) sel.append(el('option', { value: p, text: p }));
-  const go = el('button', { type: 'button', class: 'btn', text: 'Use it' });
-  go.addEventListener('click', () => {
-    if (!sel.value) return;
-    const list = (LIST_ARGS[cand.kind] || []).includes(arg);
-    detectAsk = { kind: cand.kind, overrides: { ...detectAsk.overrides, [arg]: list ? [sel.value] : sel.value } };
-    runDetect();
-  });
-  return el('div', { class: 'fix' }, el('span', { text }), sel, go);
+function filesForPicking(exts = null) {
+  return items.map((i) => i.path).filter((p) => !exts || exts.test(p)).sort(natural.compare);
 }
 
-// ---- options ---------------------------------------------------------------------------------
+// ---- name and options ----------------------------------------------------------------------------
+// shown: the dataset name; the pixel size only when the image has none; behind "More options" your own UMAP /
+// clusters and drawings (GeoJSON). The engine's other options keep their defaults (tests can set them).
+const MORE_SHOWN = ['userClusters', 'overlays'];
 const FIELD_ID = { pixelSize: 'o-px' };
 const fid = (key) => FIELD_ID[key] || 'o-' + key;
 let prefill = {};
@@ -375,171 +380,113 @@ function defaultId() {
   if (STUB) return suggestId(stub.entries.length === 1 ? stub.entries[0].name : (items[0].path.split('/').length > 1 ? items[0].path.split('/')[0] : 'image'));
   const root = cand.root || '';
   const name = root ? baseName(root) : (cand.args.src || items[0]?.path || 'dataset');
-  let id = suggestId(baseName(typeof name === 'string' ? name : name[0]));
+  let id = suggestId(baseName(typeof name === 'string' ? name : name[0]).replace(/\.(zip|tar|tgz|tar\.gz)$/i, ''));
   if (/^(outs|data|extracted|download)$/i.test(id) && root.includes('/')) id = suggestId(root.split('/').slice(-2, -1)[0]);
   return id;
 }
+function currentFacts() { return det && det.factsIndex === candIndex ? det.facts : null; }
 
 function renderOptions() {
   const basic = $('opt-basic'), more = $('opt-more');
   basic.replaceChildren(); more.replaceChildren();
-  const f = det.factsIndex === candIndex ? det.facts : null;
+  const f = currentFacts();
   prefill = { id: defaultId() };
-  prefill.label = prefill.id;
-  if (STUB) prefill.fmt = 'png';
-  if (f && f.pixelSizeUm && ['tiff', 'akoya'].includes(cand.kind)) prefill.pixelSize = f.pixelSizeUm;
-  for (const o of optionsFor(cand.kind)) {
-    if (STUB && !['id', 'label', 'pixelSize', 'fmt'].includes(o.key)) continue;
-    (o.more ? more : basic).append(field(o));
+  const opts = optionsFor(cand.kind);
+  for (const o of opts) {
+    if (o.key === 'id') basic.append(field(o));
+    else if (o.key === 'pixelSize' && f && !f.error && f.width && !f.pixelSizeUm) basic.append(field({ ...o, help: 'The image does not say it. Leave it empty if you do not know.' }));
+    else if (!STUB && MORE_SHOWN.includes(o.key)) more.append(field(o));
   }
   $('opt-more-wrap').hidden = !more.children.length;
   show('opt-error', false);
+  $('save-how').textContent = outKind() === 'folder' ? 'When you click Start, choose the folder to save it in.'
+    : HAS_SAVE_PICKER ? 'When you click Start, choose where to save the .zip file.' : 'It is saved as one .zip file, which you download at the end.';
 }
 
 function field(o) {
   const id = fid(o.key);
-  const hint = o.help ? el('p', { class: 'hint', id: id + '-hint', text: cap(o.help) + '.' }) : null;
+  const hint = o.help ? el('p', { class: 'hint', id: id + '-hint', text: cap(o.help) + (/[.?!]$/.test(o.help) ? '' : '.') }) : null;
   const val = prefill[o.key] ?? o.default;
   let input;
   switch (o.type) {
-    case 'bool': {
-      input = el('input', { type: 'checkbox', id, checked: !!val, 'aria-describedby': hint ? id + '-hint' : null });
-      input.addEventListener('change', updateEstimate);
-      return el('div', { class: 'field' }, el('label', { class: 'check' }, input, el('span', { text: o.label })), hint);
-    }
-    case 'select': {
-      input = el('select', { id });
-      for (const c of o.choices) input.append(el('option', { value: c, text: c === '' ? '(none)' : c, selected: c === val }));
-      break;
-    }
-    case 'path': {
-      input = el('select', { id }, el('option', { value: '', text: '(the one we found)' }));
-      for (const p of filesForPicking()) input.append(el('option', { value: p, text: p }));
-      break;
-    }
     case 'overlays': {
       const files = filesForPicking(/\.(geo)?json$/i).filter((p) => !/(^|\/)(manifest|datasets|scalefactors_json|experiment\.xenium)/i.test(p));
       const box = el('div', { class: 'field', id }, el('span', { class: 'flabel', text: o.label }));
-      if (!files.length) box.append(el('p', { class: 'hint', text: 'Add .geojson files to your data (step 1) to choose them here.' }));
+      if (!files.length) box.append(el('p', { class: 'hint', text: "Add your .geojson files with 'Add more files...' to choose them here." }));
       for (const p of files) box.append(el('label', { class: 'check' }, el('input', { type: 'checkbox', value: p, 'data-overlay': '1' }), el('span', { text: p })));
-      if (hint) box.append(hint);
       return box;
     }
     case 'userclusters': {
       const csvs = filesForPicking(/\.(csv|tsv|txt)(\.gz)?$/i);
       const box = el('div', { class: 'field', id }, el('span', { class: 'flabel', text: o.label }));
-      if (!csvs.length) { box.append(el('p', { class: 'hint', text: 'Add your CSV files to your data (step 1) to choose them here.' })); return box; }
+      if (!csvs.length) { box.append(el('p', { class: 'hint', text: "Add your CSV files with 'Add more files...' to choose them here." })); return box; }
       const u = el('select', { id: id + '-umap' }, el('option', { value: '', text: '(no UMAP file)' }));
       for (const p of csvs) u.append(el('option', { value: p, text: p }));
       box.append(el('label', { for: id + '-umap', text: 'UMAP file (barcode, x, y)' }), u, el('p', { class: 'hint', text: 'Cluster files (barcode, then one column per clustering):' }));
       for (const p of csvs) box.append(el('label', { class: 'check' }, el('input', { type: 'checkbox', value: p, 'data-obs': '1' }), el('span', { text: p })));
-      if (hint) box.append(hint);
       return box;
     }
     default: {
       input = el('input', { id, type: o.type === 'number' ? 'number' : 'text', autocomplete: 'off', spellcheck: 'false' });
       if (o.type === 'number') { input.step = 'any'; input.inputMode = 'decimal'; if (o.min != null) input.min = String(o.min); }
       if (val != null && val !== '') input.value = String(val);
-      if (o.type === 'number' && val == null) input.placeholder = 'automatic';
     }
   }
   if (hint) input.setAttribute('aria-describedby', id + '-hint');
   input.addEventListener('change', updateEstimate);
-  if (o.key === 'id') {
-    input.addEventListener('input', () => { input.dataset.touched = '1'; });
-    input.addEventListener('blur', () => { input.value = suggestId(input.value); });
-  }
-  return el('div', { class: 'field' }, el('label', { for: id, text: o.label }), input, hint);
+  if (o.key === 'id') input.addEventListener('blur', () => { input.value = suggestId(input.value); });
+  const label = o.key === 'id' ? 'Dataset name' : o.label;
+  return el('div', { class: 'field' }, el('label', { for: id, text: label }), input, hint);
 }
 
-/** The options as normalizeOptions() wants them; only what the user set (or the file said) is sent. */
+/** The options as normalizeOptions() wants them: only what is on the page (and, in tests, window.__tilerOptions). */
 function readOptions() {
   const out = {};
-  for (const o of optionsFor(cand.kind)) {
-    const node = $(fid(o.key));
-    if (!node) continue;
-    if (o.type === 'bool') { if (node.checked !== !!o.default) out[o.key] = node.checked; continue; }
-    if (o.type === 'overlays') {
-      const pick = [...node.querySelectorAll('input[data-overlay]:checked')].map((i) => i.value);
-      if (pick.length) out.overlays = pick.map((p) => ({ label: baseName(p).replace(/\.(geo)?json$/i, ''), path: p }));
-      continue;
-    }
-    if (o.type === 'userclusters') {
-      const umap = $(fid(o.key) + '-umap')?.value || null;
-      const obs = [...node.querySelectorAll('input[data-obs]:checked')].map((i) => i.value);
-      if (umap || obs.length) out.userClusters = { umap, obs };
-      continue;
-    }
-    let v = node.value.trim();
-    if (v === '') continue;
-    if (o.key === 'pixelSize' && prefill.pixelSize != null && Number(v) === prefill.pixelSize) continue;  // the file's own value: SODA reads it itself
-    out[o.key] = o.type === 'number' ? Number(v) : v;
+  if (STUB) out.fmt = 'png';
+  const px = $('o-px');
+  if (px && px.value.trim() !== '') out.pixelSize = Number(px.value.trim());
+  const ov = $('o-overlays');
+  if (ov) {
+    const pick = [...ov.querySelectorAll('input[data-overlay]:checked')].map((i) => i.value);
+    if (pick.length) out.overlays = pick.map((p) => ({ label: baseName(p).replace(/\.(geo)?json$/i, ''), path: p }));
   }
+  const uc = $('o-userClusters');
+  if (uc) {
+    const umap = $('o-userClusters-umap')?.value || null;
+    const obs = [...uc.querySelectorAll('input[data-obs]:checked')].map((i) => i.value);
+    if (umap || obs.length) out.userClusters = { umap, obs };
+  }
+  if (TEST && window.__tilerOptions) Object.assign(out, window.__tilerOptions);
   return out;
 }
 
-function currentFacts() { return det && det.factsIndex === candIndex ? det.facts : null; }
-
 function updateEstimate() {
-  if (!cand) return;
-  // output choices
-  const folderRadio = document.querySelector('input[name=out][value=folder]');
-  const zipRadio = document.querySelector('input[name=out][value=zip]');
-  if (!folderRadio.dataset.init) {
-    folderRadio.dataset.init = '1';
-    folderRadio.disabled = !HAS_DIR_PICKER;
-    $('out-folder-label').style.opacity = HAS_DIR_PICKER ? '' : '.55';
-    if (!HAS_DIR_PICKER) $('out-folder-label').querySelector('.muted').textContent = '(not available in this browser: use Chrome or Edge for this)';
-    (HAS_DIR_PICKER ? folderRadio : zipRadio).checked = true;
-    $('zip-note').textContent = HAS_DIR_PICKER ? '(works everywhere; unzip it afterwards)'
-      : (HAS_SAVE_PICKER ? '(you will choose where to save it; unzip it afterwards)' : '(your browser will download it when finished; unzip it afterwards)');
-  }
+  if (!cand || $('save').hidden) return;
   let o;
   try { o = normalizeOptions(cand.kind, { ...readOptions(), id: $('o-id')?.value || 'x' }); show('opt-error', false); }
   catch (e) { $('opt-error').textContent = e.message; show('opt-error'); return; }
   const f = currentFacts();
+  const est = $('estimate');
+  est.className = 'estimate';
   if (STUB) {
     const e = stub.runner.estimate(stub.info, stub.plan, { fmt: o.fmt, workers: Math.min(3, stub.info.nchannels), needsStats: stub.plan.needsStatsPass });
-    $('estimate').textContent = `Expect about ${fmtNum(e.tiles)} tiles, roughly ${fmtBytes(e.bytes)} in total, and ${fmtRoughTime(e.seconds)} (a rough guess; the real speed shows once it starts).`;
-  } else {
-    const archiveBytes = items.filter((i) => /\.(tar\.gz|tgz|zip)$/i.test(i.path)).reduce((a, i) => a + i.file.size, 0);
-    const e = estimateSpace({ kind: cand.kind, width: f?.width, height: f?.height, nchannels: f?.nchannels, fmt: o.fmt || 'jpg', tile: o.tile || 1024, isRgb: !!f?.isRgb,
-      inputBytes: det.inputBytes, archiveBytes, spillBytes: f?.spill || 0, noTranscripts: !!o.noTranscripts, noCells: !!o.noCells, bins: o.bins || null });
-    $('estimate').textContent = `Expect ${e.text}.`;
-    const st = det.storage;
-    const toFolder = document.querySelector('input[name=out][value=folder]').checked;
-    let t, warn = false;
-    if (toFolder) {
-      // src/sinks/scratch.js 'auto': the browser's storage while it has room (keeping 10% / at least 1 GiB free), then
-      // the output folder's .tiler-tmp
-      const room = st ? Math.max(0, st.free - Math.max(2 ** 30, 0.1 * st.free)) : 0;
-      t = `The result needs about ${fmtBytes(e.outputBytes)} in the folder you choose. `
-        + `The work also needs up to ${fmtBytes(e.scratchBytes)} of temporary files. They go first into this browser's own storage, which is on the disk `
-        + 'the browser keeps its profile on (usually C:, often the fastest disk), because writing them next to the result is slower, very much so on a network drive. ';
-      if (!st) t += 'This browser does not say how much room it has there, so they go into a hidden folder named .tiler-tmp inside the folder you choose. ';
-      else if (room >= e.scratchBytes) t += `The browser lets this page keep about ${fmtBytes(st.free)} there, which is enough. `
-        + 'If it runs short anyway, the rest move into a hidden folder named .tiler-tmp inside the folder you choose and the work carries on. ';
-      else t += `The browser lets this page keep only about ${fmtBytes(st.free)} there (some of it stays free on purpose), so `
-        + `${room > 0 ? 'the rest' : 'they'} go into a hidden folder named .tiler-tmp inside the folder you choose. `;
-      t += `To be safe, have about ${fmtBytes(e.outputBytes + e.scratchBytes)} free on the folder's disk (this page cannot see how full it is). `
-        + 'The temporary files are removed when the work finishes or is cancelled.';
-    } else {
-      const staged = !HAS_SAVE_PICKER;        // no save picker: the zip itself is built in the browser's storage too
-      const need = e.scratchBytes + (staged ? e.outputBytes : 0);
-      t = `The .zip needs about ${fmtBytes(e.outputBytes)}. Up to ${fmtBytes(need)} of temporary space${staged ? ' (the .zip is built there too)' : ''} comes from this browser's own storage, `
-        + 'which is on the disk the browser keeps its profile on (usually C:)';
-      t += st ? `; the browser lets this page use about ${fmtBytes(st.free)} there.` : '.';
-      if (st && need > st.free) { warn = true; t += ' That is not enough: choose "A folder on this computer" on a disk with room instead.'; }
-    }
-    $('space-note').textContent = t;
-    $('space-note').className = warn ? 'banner warn' : 'muted small';
+    est.textContent = `Expect about ${fmtNum(e.tiles)} tiles, roughly ${fmtBytes(e.bytes)}, and ${fmtRoughTime(e.seconds)}.`;
+    return;
   }
-  syncCollection();
-}
-function syncCollection() {
-  const folder = document.querySelector('input[name=out][value=folder]').checked;
-  $('o-collection').disabled = !folder || STUB;
-  $('collection-label').style.opacity = folder && !STUB ? '' : '.55';
+  const archiveBytes = items.filter((i) => /\.(tar\.gz|tgz|zip)$/i.test(i.path)).reduce((a, i) => a + i.file.size, 0);
+  const e = estimateSpace({ kind: cand.kind, width: f?.width, height: f?.height, nchannels: f?.nchannels, fmt: o.fmt || 'jpg', tile: o.tile || 1024, isRgb: !!f?.isRgb,
+    inputBytes: det.inputBytes, archiveBytes, spillBytes: f?.spill || 0, noTranscripts: !!o.noTranscripts, noCells: !!o.noCells, bins: o.bins || null });
+  let t = `Expect ${e.text}.`;
+  // a warning only when the room is short: a .zip is built with the browser's own storage, which can be small
+  const st = det.storage;
+  if (outKind() === 'zip' && st) {
+    const need = e.scratchBytes + (HAS_SAVE_PICKER ? 0 : e.outputBytes);
+    if (need > st.free) {
+      t += ` This browser has room for only about ${fmtBytes(st.free)} of the ${fmtBytes(need)} it needs. Free some disk space, or use Chrome or Edge, which save into a folder.`;
+      est.className = 'estimate banner warn';
+    }
+  }
+  est.textContent = t;
 }
 
 // ---- running -------------------------------------------------------------------------------
@@ -548,30 +495,37 @@ function armUnload(on) {
   if (on && !beforeUnload) { beforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', beforeUnload); }
   if (!on && beforeUnload) { removeEventListener('beforeunload', beforeUnload); beforeUnload = null; }
 }
-let runCtl = null, running = false;
 
 function canRun() {
   if (!cand) return 'Choose your data first.';
-  if (cand.status !== 'complete') return 'Something is missing (see step 2). Add the missing files first.';
-  for (const ch of cand.choices) if (ch.arg && cand.args[ch.arg] == null) return 'Please make the choice in step 2 first.';
+  if (cand.status !== 'complete') return 'Something is missing: see step 2.';
+  for (const ch of cand.choices) if (ch.arg && cand.args[ch.arg] == null) return 'Make the choice in step 2 first.';
   return null;
 }
 
 async function onStart() {
-  if (running) return;
+  if (running) return;              // a second click while the first one is still opening the picker
+  running = true;
+  $('start').disabled = true;
+  $('start-note').textContent = '';
+  try { await startRun(); }
+  finally { running = false; runCtl = null; $('start').disabled = false; }
+}
+
+async function startRun() {
   const why = canRun();
   if (why) { $('start-note').textContent = why; return; }
   let options;
   try { options = readOptions(); options.id = suggestId($('o-id').value || prefill.id); normalizeOptions(cand.kind, options); }
-  catch (e) { $('start-note').textContent = e.message; $('opt-error').textContent = e.message; show('opt-error'); return; }
-  const outKind = document.querySelector('input[name=out]:checked').value;
+  catch (e) { $('opt-error').textContent = e.message; show('opt-error'); return; }
+  const kind = outKind();
 
   // the pickers must be opened straight from the click
   let output;
   try {
-    if (outKind === 'folder') {
+    if (kind === 'folder') {
       const handle = await window.showDirectoryPicker({ id: 'tiler-out', mode: 'readwrite' });
-      output = { kind: 'folder', handle, collection: $('o-collection').checked };
+      output = { kind: 'folder', handle };
     } else if (HAS_SAVE_PICKER) {
       const handle = await window.showSaveFilePicker({ suggestedName: options.id + '.zip', id: 'tiler-out',
         types: [{ description: 'Zip file', accept: { 'application/zip': ['.zip'] } }] });
@@ -579,7 +533,8 @@ async function onStart() {
     } else output = { kind: 'zip' };
   } catch (e) {
     if (e.name === 'AbortError') { $('start-note').textContent = 'No place was chosen, nothing started.'; return; }
-    $('start-note').textContent = 'Could not use that place: ' + e.message; return;
+    console.warn(e);
+    $('start-note').textContent = 'That place could not be used. Click Start and choose another one.'; return;
   }
   let resumeNote = '';
   if (output.kind === 'folder') {
@@ -589,72 +544,80 @@ async function onStart() {
     }
   }
 
-  for (const id of ['save', 'options', 'found', 'error', 'done']) show(id, false);
+  for (const id of ['choose', 'save', 'found', 'error', 'done']) show(id, false);
   show('run'); $('h-run').focus?.();
   $('cancel').disabled = false;
   armUnload(true);
-  running = true;
   tellSoda({ running: true, id: options.id });
   try {
     const res = STUB ? await stubRun(options, output) : await realRun(options, output, resumeNote);
-    armUnload(false); show('run', false);
+    armUnload(false); show('run', false); show('choose');
     showDone(res);
     tellSoda({ running: false, result: 'done', id: options.id });
   } catch (e) {
-    armUnload(false); show('run', false);
-    tellSoda({ running: false, result: e?.name === 'AbortError' || e?.kind === 'cancelled' ? 'cancelled' : 'error', id: options.id });
-    if (e?.name === 'AbortError' || e?.kind === 'cancelled') {
-      show('found'); show('options'); show('save');
-      $('start-note').textContent = outKind === 'folder'
+    armUnload(false); show('run', false); show('choose');
+    const cancelled = e?.name === 'AbortError' || e?.kind === 'cancelled';
+    tellSoda({ running: false, result: cancelled ? 'cancelled' : 'error', id: options.id });
+    if (cancelled) {
+      show('found'); show('save');
+      $('start-note').textContent = output.kind === 'folder'
         ? 'Cancelled. What was already made stays in the folder; start again with the same folder to carry on.'
         : 'Cancelled. Nothing was kept.';
-    } else showError(e, outKind);
-  } finally { running = false; runCtl = null; }
+    } else showError(e, output.kind);
+  }
+}
+
+/** One row of the step list: { li, bar, name, time }. */
+function stepRow(steps, key, words) {
+  if (steps.has(key)) return steps.get(key);
+  const bar = el('progress', { max: '1000', 'aria-label': words });
+  bar.removeAttribute('value');            // indeterminate until a number arrives
+  const icon = el('span', { class: 'st-icon', 'aria-hidden': 'true', text: BUSY });
+  const name = el('span', { class: 'st-name', text: words });
+  const time = el('span', { class: 'st-time', text: '' });
+  const r = { li: el('li', { class: 'working' }, icon, name, bar, time), icon, name, bar, time, t: performance.now(), spent: 0, frac: 0 };
+  $('steps').append(r.li); steps.set(key, r);
+  return r;
+}
+function stepDone(r, seconds) {
+  r.li.className = 'done'; r.icon.textContent = OK; r.bar.value = 1000; r.frac = 1;
+  r.time.textContent = fmtTime(seconds);
 }
 
 async function realRun(options, output, resumeNote) {
-  $('all-row').hidden = true; $('chan-bars').replaceChildren(); $('steps').replaceChildren();
-  $('phase').textContent = resumeNote || 'Starting...';
+  $('steps').replaceChildren();
+  $('run-note').textContent = resumeNote;
   const steps = new Map();
   const t0 = performance.now();
   let current = null;
   const previews = new Map();
-  const row = (name) => {
-    if (steps.has(name)) return steps.get(name);
-    const bar = el('progress', { max: '1000', 'aria-label': STEP_WORDS[name] || name });
-    bar.removeAttribute('value');            // indeterminate until a number arrives
-    const r = { li: el('li', { class: 'working' }, el('span', { class: 'st-icon', 'aria-hidden': 'true', text: '…' }),
-      el('span', { class: 'st-name', text: STEP_WORDS[name] || name }), bar, el('span', { class: 'st-time', text: '' })), bar, t: performance.now(), spent: 0 };
-    $('steps').append(r.li); steps.set(name, r);
-    return r;
-  };
   const tick = () => {
-    const el2 = (performance.now() - t0) / 1000;
     let left = '';
-    if (current) {
-      const r = steps.get(current);
-      const f = r && r.frac;
-      if (f > 0.02 && f < 1) left = `  |  This step: about ${fmtTime(((performance.now() - r.t) / 1000) * (1 - f) / f)} left`;
-    }
-    $('stats-line').textContent = `Time so far: ${fmtTime(el2)}${left}`;
+    const r = current && steps.get(current);
+    if (r && r.frac > 0.02 && r.frac < 1) left = `  |  This step: about ${fmtTime(((performance.now() - r.t) / 1000) * (1 - r.frac) / r.frac)} left`;
+    $('stats-line').textContent = `Time so far: ${fmtTime((performance.now() - t0) / 1000)}${left}`;
   };
   const timer = setInterval(tick, 1000);
   handlers.progress = (e) => {
+    const words = STEP_WORDS[e.step] || e.step;
     if (e.state === 'start') {
-      const r = row(e.step); r.t = performance.now(); r.frac = 0;
-      r.li.className = 'working'; r.li.firstChild.textContent = '…';
+      const r = stepRow(steps, e.step, words); r.t = performance.now(); r.frac = 0;
+      r.li.className = 'working'; r.icon.textContent = BUSY;
+      r.name.textContent = words + (e.note ? ` (${e.note})` : '');
       current = e.step;
-      $('phase').textContent = (STEP_WORDS[e.step] || e.step) + (e.note ? ` (${e.note})` : '') + '...';
     } else if (e.state === 'done') {
-      const r = row(e.step); r.spent += (performance.now() - r.t) / 1000;
-      r.li.className = 'done'; r.li.firstChild.textContent = '✓'; r.bar.value = 1000; r.frac = 1;
-      r.li.lastChild.textContent = fmtTime(r.spent);
+      const r = stepRow(steps, e.step, words); r.spent += (performance.now() - r.t) / 1000;
+      stepDone(r, r.spent);
       if (current === e.step) current = null;
     } else if (e.state === 'progress') {
-      const r = row(e.step);
-      const f = e.total ? e.done / e.total : (typeof e.frac === 'number' ? e.frac : null);
+      const r = stepRow(steps, e.step, words);
+      // `overall`: the tiles step of a 16-bit or float image, whose brightness is measured first (pool.js)
+      const f = typeof e.overall === 'number' ? e.overall : e.total ? e.done / e.total : (typeof e.frac === 'number' ? e.frac : null);
       if (f != null && isFinite(f)) { r.frac = Math.max(0, Math.min(1, f)); r.bar.value = Math.round(r.frac * 1000); }
-      if (e.total) r.li.lastChild.textContent = `${fmtNum(e.done)} / ${fmtNum(e.total)}`;
+      // a 16-bit or float image: every channel's brightness is measured before its tiles are made
+      const measuring = e.channels && e.measured < e.channels - 1e-9;
+      if (measuring && !(e.done > 0)) r.time.textContent = `measuring ${Math.floor((100 * e.measured) / e.channels)} %`;
+      else if (e.total) r.time.textContent = `${fmtNum(e.done)} / ${fmtNum(e.total)}`;
     }
     tick();
   };
@@ -663,49 +626,48 @@ async function realRun(options, output, resumeNote) {
   runCtl = { abort: () => worker().postMessage({ type: 'cancel' }) };
   try {
     const m = await ask({ type: 'run', cand, options, output });
-    return { manifest: m.manifest, summary: m.summary, output: m.output, catalog: m.catalog, previews, id: options.id };
+    return { manifest: m.manifest, summary: m.summary, output: m.output, catalogWarning: m.catalogWarning || null, previews, id: options.id };
   } finally { clearInterval(timer); handlers.progress = handlers.preview = () => {}; }
 }
 
-// stub mode: the old image-only runner, with its per-channel bars
+// stub mode: the old image-only runner, shown in the same step list
 async function stubRun(options, output) {
   const { runExport } = await import('./runner.js');
-  $('all-row').hidden = false; $('steps').replaceChildren();
-  const info = stub.info;
-  const box = $('chan-bars'); box.replaceChildren();
-  info.names.forEach((n, i) => box.append(el('div', { class: 'bar-row' },
-    el('label', { class: 'bar-label', for: 'cb' + i, title: n, text: n }), el('progress', { id: 'cb' + i, max: '100', value: '0' }), el('span', { class: 'pct', id: 'cp' + i, text: '0%' }))));
-  $('phase').textContent = 'Starting...';
+  $('steps').replaceChildren();
+  $('run-note').textContent = '';
+  const steps = new Map();
+  const r = stepRow(steps, 'tiles', STEP_WORDS.tiles);
   const ctl = new AbortController();
   runCtl = ctl;
   const o = normalizeOptions(cand.kind, options);
+  const info = stub.info;
   const res = await runExport({
     engine: stub.engine, files: stub.entries, output, stub: true, signal: ctl.signal,
     opts: { id: o.id, label: o.label || o.id, fmt: o.fmt, pixelSizeUm: options.pixelSize ?? info.pixelSizeUm ?? null, workers: Math.min(3, info.nchannels), tile: 1024 },
     onEvent: (e) => {
-      if (e.type === 'phase') { $('phase').textContent = e.text; return; }
+      if (e.type === 'phase') { r.name.textContent = `${STEP_WORDS.tiles} (${e.text.replace(/\.+$/, '')})`; return; }
       if (e.type !== 'progress') return;
-      const pct = Math.round(e.overall * 100);
-      $('bar-all').value = pct; $('pct-all').textContent = pct + '%';
-      $('stats-line').textContent = `Time so far: ${fmtTime(e.elapsed)}  |  Time left: ${e.eta == null ? 'working it out...' : 'about ' + fmtTime(e.eta)}  |  Tiles written: ${fmtNum(e.written)}`;
-      e.channels.forEach((c, i) => { const p = $('cb' + i); if (p) { p.value = Math.round(c.frac * 100); $('cp' + i).textContent = c.state === 'error' ? 'failed' : p.value + '%'; } });
+      r.frac = e.overall; r.bar.value = Math.round(e.overall * 1000);
+      r.time.textContent = `${fmtNum(e.written)} tiles`;
+      $('stats-line').textContent = `Time so far: ${fmtTime(e.elapsed)}  |  Time left: ${e.eta == null ? 'working it out...' : 'about ' + fmtTime(e.eta)}`;
     },
   });
+  stepDone(r, res.summary?.seconds);
   return { ...res, stubSummary: res.summary };
 }
 
-function showError(e, outKind) {
+function showError(e, outputKind) {
   const refused = e?.kind === 'refused';
   if (refused) console.warn(e.message); else console.error(e);
   $('error-title').textContent = refused ? 'This data cannot be prepared as it is' : e?.kind === 'space' ? 'Not enough room' : 'Something went wrong';
   const where = e?.channelName ? `Channel "${e.channelName}" (number ${e.channel + 1}) stopped with this message: ` : '';
   $('error-msg').textContent = where + String(e?.message || e).replace(/^\[[\w-]+\]\s*/, '');
-  $('error-help').textContent = (refused ? 'SODA\'s own prepare.py stops on this data with the same message. ' : '')
-    + (outKind === 'folder'
-      ? 'Nothing was uploaded anywhere. The folder has no manifest.json yet, so it is not finished; start again with the same folder to carry on.'
-      : 'Nothing was uploaded anywhere, and no zip file was kept.');
-  const stack = e?.stack2 || (refused ? '' : e?.stack) || '';
-  $('error-stack').textContent = stack; $('error-more').hidden = !stack || refused;
+  // what to do: a refusal says it in its message; only a real failure gets "try again"
+  $('error-help').textContent = refused ? ''
+    : outputKind === 'folder' ? 'Click Back, then Start, and choose the same folder: work already done there is kept. If it stops again, send the details below to whoever runs your SODA site.'
+      : 'Click Back, then Start to try again. If it stops again, send the details below to whoever runs your SODA site.';
+  const stack = refused ? '' : (e?.stack2 || e?.stack || '');
+  $('error-stack').textContent = stack; $('error-more').hidden = !stack;
   show('error');
   $('error').scrollIntoView?.({ block: 'nearest' });
 }
@@ -767,31 +729,12 @@ async function drawPreviews(res) {
 let zipUrl = null;
 function showDone(res) {
   const s = res.summary;
-  if (res.stubSummary) {
-    $('done-summary').textContent = `Finished in ${fmtTime(s.seconds)}: ${fmtNum(s.written)} tiles written (${fmtBytes(s.bytes)}) for ${s.channels} channel${s.channels > 1 ? 's' : ''}.`;
-  } else {
-    $('done-summary').textContent = `Finished in ${fmtTime(s.seconds)}: ${fmtNum(s.files)} files written (${fmtBytes(s.bytes)})`
-      + (s.tiles ? `, ${fmtNum(s.tiles)} of them picture tiles` : '') + '.';
-  }
-  if (s.scratch && s.scratch.peakBytes > 0) {
-    const sc = s.scratch;
-    let where;
-    if (sc.where === 'folder') where = ` (${fmtBytes(sc.peakFolder)} of it in the output folder's .tiler-tmp, now removed).`;
-    else if (sc.where === 'auto' && sc.peakFolder > 0) where = ` (at most ${fmtBytes(sc.peakOpfs)} in the browser's storage and ${fmtBytes(sc.peakFolder)} in the output folder's .tiler-tmp`
-      + `${sc.moved ? `, where ${fmtNum(sc.moved)} file${sc.moved > 1 ? 's' : ''} moved when the browser's storage ran short` : ''}; all removed now).`;
-    else where = " (in the browser's storage, now removed).";
-    $('done-summary').textContent += ` Temporary space used at most: ${fmtBytes(sc.peakBytes)}` + where;
-  }
-  const sk = $('done-skipped');
-  if (s.skipped) { sk.textContent = `${fmtNum(s.skipped)} tiles were already in the folder from an earlier try and were kept.`; sk.hidden = false; } else sk.hidden = true;
+  $('done-summary').textContent = res.stubSummary
+    ? `Finished in ${fmtTime(s.seconds)}: ${fmtNum(s.written)} tiles written (${fmtBytes(s.bytes)}).`
+    : `Finished in ${fmtTime(s.seconds)}: ${fmtNum(s.files)} files saved (${fmtBytes(s.bytes)}).`;
+  const dw = $('done-warn');
+  dw.textContent = res.catalogWarning || ''; dw.hidden = !res.catalogWarning;
   $('next-id').textContent = res.id;
-  $('next-link').textContent = `${SODA_URL || ''}?data=<web address of that folder>&ds=${res.id}`;
-  const cat = $('done-catalog');
-  if (res.catalog) {
-    const n = res.catalog.datasets?.length ?? res.catalog.n ?? null;
-    cat.textContent = `datasets.json in that folder was updated${n != null ? `; it now lists ${n} dataset${n === 1 ? '' : 's'}` : ''}. With it, ?data=<web address of that folder> alone opens the list.`;
-    cat.hidden = false;
-  } else cat.hidden = true;
   if (zipUrl) { URL.revokeObjectURL(zipUrl); zipUrl = null; }
   const zl = $('zip-link');
   if (res.output.kind === 'zip' && res.output.file) {
@@ -812,23 +755,22 @@ const drop = $('drop');
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', onDrop);
-drop.addEventListener('click', (e) => { if (e.target === drop || e.target.tagName === 'P') $('in-file').click(); });
-drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('in-file').click(); } });
-$('pick-file').addEventListener('click', (e) => { e.stopPropagation(); $('in-file').click(); });
+drop.addEventListener('click', (e) => { if (!running && (e.target === drop || e.target.tagName === 'P')) $('in-file').click(); });
+drop.addEventListener('keydown', (e) => { if (!running && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('in-file').click(); } });
+$('pick-file').addEventListener('click', (e) => { e.stopPropagation(); if (!running) $('in-file').click(); });
 $('pick-folder').addEventListener('click', (e) => { e.stopPropagation(); pickFolder(); });
 $('in-file').addEventListener('change', (e) => { const l = e.target.files; if (l.length) setItems(fromFileList(l)); e.target.value = ''; });
-$('in-folder').addEventListener('change', (e) => { const l = e.target.files; if (l.length) setItems(fromFileList(l)); e.target.value = ''; });
+// an empty folder still says so (Firefox and Safari give no files for it)
+$('in-folder').addEventListener('change', (e) => { setItems(fromFileList(e.target.files)); e.target.value = ''; });
 $('in-more').addEventListener('change', (e) => { const l = e.target.files; if (l.length) setItems(fromFileList(l), { add: true }); e.target.value = ''; });
-$('add-more').addEventListener('click', () => $('in-more').click());
-$('kind-go').addEventListener('click', () => { detectAsk = { kind: $('kind-pick').value || null, overrides: {} }; runDetect(); });
+$('add-more').addEventListener('click', () => { if (!running) $('in-more').click(); });
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { if (!drop.contains(e.target)) e.preventDefault(); });
-document.querySelectorAll('input[name=out]').forEach((r) => r.addEventListener('change', () => { if (STUB) syncCollection(); else updateEstimate(); }));
 $('start').addEventListener('click', onStart);
-$('cancel').addEventListener('click', () => { $('cancel').disabled = true; $('phase').textContent = 'Cancelling...'; runCtl?.abort(); });
-$('error-back').addEventListener('click', () => { show('error', false); show('found'); show('options'); show('save'); });
+$('cancel').addEventListener('click', () => { $('cancel').disabled = true; $('run-note').textContent = 'Cancelling...'; runCtl?.abort(); });
+$('error-back').addEventListener('click', () => { show('error', false); show('found'); show('save', !!cand && cand.status === 'complete'); });
 $('again').addEventListener('click', () => {
-  show('done', false); items = []; det = null; cand = null; setStatus(''); window.scrollTo({ top: 0 });
+  show('done', false); show('found', false); items = []; det = null; cand = null; setStatus(''); window.scrollTo({ top: 0 });
   if (W) W.postMessage({ type: 'reset' });          // the temporary files of the last dataset go
 });
 addEventListener('pagehide', () => { if (W && !running) W.postMessage({ type: 'reset' }); });
@@ -837,7 +779,8 @@ addEventListener('pagehide', () => { if (W && !running) W.postMessage({ type: 'r
 scratchCleanup('tiler-scratch').catch(() => {});
 
 // ---- test hook (?test=1) ---------------------------------------------------------------------
-if (params.has('test')) {
+// window.__tilerOptions: engine options merged into a page run; window.__tilerOutput: 'zip' | 'folder'
+if (TEST) {
   let testCtl = null;
   window.__tiler = {
     engineIsStub: STUB,
@@ -887,7 +830,7 @@ if (params.has('test')) {
         const its = Array.from(files).map((f, i) => ({ path: (o.paths && o.paths[i]) || f.name, file: f }));
         const d = await call({ type: 'detect', items: its, kind: o.kind || null, overrides: o.overrides || {} });
         rep = d.rep;
-        let c = o.pick != null ? rep.candidates[o.pick] : (rep.verdict === 'certain' ? rep.candidates[0] : rep.candidates.find((x) => x.status === 'complete'));
+        let c = o.pick != null ? rep.candidates[o.pick] : (['certain', 'partial'].includes(rep.verdict) ? rep.candidates[0] : rep.candidates.find((x) => x.status === 'complete'));
         if (!c) return { rep, error: { kind: 'detect', message: rep.message }, logs };
         c = JSON.parse(JSON.stringify(c));
         for (const ch of c.choices) if (ch.arg && !(ch.arg in c.args)) c.args[ch.arg] = (LIST_ARGS[c.kind] || []).includes(ch.arg) ? [ch.options[0].path] : ch.options[0].path;
@@ -895,7 +838,7 @@ if (params.has('test')) {
         if (o.cancelAfterMs != null) setTimeout(() => w.postMessage({ type: 'cancel' }), o.cancelAfterMs);
         const r = await call({ type: 'run', cand: c, options: { ...o.options, id: (o.options && o.options.id) || 'dataset' }, output, created: o.created || null,
           workers: o.workers || null, inProcess: !!o.inProcess });
-        return { rep, cand: c, manifest: r.manifest, summary: r.summary, output: r.output, steps, logs };
+        return { rep, cand: c, manifest: r.manifest, summary: r.summary, output: r.output, catalogWarning: r.catalogWarning || null, steps, logs };
       } catch (e) {
         return { rep, error: { kind: e.kind, name: e.name, message: e.message, stack: e.stack }, steps, logs };
       } finally {

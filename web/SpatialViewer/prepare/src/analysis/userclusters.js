@@ -8,7 +8,7 @@
 //   coords.bin             the user's embedding (else SODA's stays)
 //   index.json             user clusterings first, then SODA's (unless replaced), "userImport" report
 //   index_soda.json, coords_soda.bin   SODA's own, kept for a later restore
-// SODA's de-identification (deid.*) is not ported (docs/DECISIONS.md): names and values pass through.
+// Names and values pass through as they are.
 //
 // spec = { umap?: {name, data}, obs?: [{name, data}], h5ad?: Table, columns?: string[], prefix?, suffix?,
 //          replace?: boolean }      data: string | Uint8Array (".gz" names are gunzipped)
@@ -206,7 +206,7 @@ export function categorical(values, order, intsUpTo = MAX_INT_CATEGORIES) {
   return { cats, codes, why: "" };
 }
 
-// userclusters.deidentify without deid: colours only (a list when every category has one)
+// colours of a clustering (a list when every category has one)
 function colorsFor(cats, colors) {
   if (!colors) return null;
   const first = {};

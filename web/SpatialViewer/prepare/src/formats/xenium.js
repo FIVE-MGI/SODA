@@ -20,6 +20,7 @@
 
 import { openH5, openMex, openParquet, openZarr, decodeText } from '../input/index.js';
 import { createCsrBuilder } from '../expr/csr.js';
+import { FileProblem } from '../input/errors.js';
 import { buildCellLayer } from '../expr/layer.js';
 import { MoleculeWriter } from '../expr/molecules.js';
 import { cmpCodepoint, median, rint } from '../expr/num.js';
@@ -223,7 +224,11 @@ async function mexToCsr(batches, geneOf, nGenes, B, opts) {
 
 /** All MEX entries in memory, stably sorted by column (only for a file not written cell by cell). */
 async function* sortedByColumn(mex) {
-  const all = await mex.readAll({ maxNnz: Infinity });
+  if (mex.header.nnz > 60e6) {
+    throw new FileProblem(`cell_feature_matrix/matrix.mtx.gz is not sorted by cell and has ${Number(mex.header.nnz).toLocaleString('en-US')} entries: `
+      + 'too many to sort in the browser. Put cell_feature_matrix.h5 from the same Xenium output next to it, then choose the folder again.');
+  }
+  const all = await mex.readAll({ maxNnz: 60e6 });
   const B = mex.header.cols;
   const start = new Float64Array(B + 1);
   for (let k = 0; k < all.n; k++) start[all.col[k] + 1]++;
@@ -502,11 +507,11 @@ export async function planXenium({ tree, src = null, noCells = false, noTranscri
     P.manifestSource = { transcripts: src };
     P.inp = { experiment: null, cells: null, matrixH5: null, matrixMtx: null, transcripts: src, cellBoundaries: null };
   } else if (/\.zip$/i.test(src) && tree.has(src) && !isDir(tree, src)) {
-    throw new Error(`[xenium] ${baseOf(src)} is a zip: unzip it into a folder, then give that folder as --src`);
+    throw new FileProblem(`${baseOf(src)} could not be opened. Download or copy it again.`);
   } else if (src === '' || isDir(tree, src)) {
     P.folder = resolveFolder(tree, src);
     P.manifestSource = { folder: P.folder };
-  } else throw new Error(`[xenium] --src ${src} not found`);
+  } else throw new FileProblem(`${baseOf(src) || 'The Xenium folder'} was not found. Choose the Xenium output folder again.`);
   if (P.folder !== null) {
     P.inp = findInputs(tree, P.folder);
     const mf = join(P.folder, 'morphology_focus');

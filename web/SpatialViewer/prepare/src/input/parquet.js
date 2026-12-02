@@ -11,6 +11,7 @@
 //   await pq.readRowGroup(i, opts) / await pq.readAll(opts) (small files) / pq.columnStats(name)
 import { parquetMetadataAsync, parquetRead, parquetSchema } from '../vendor/hyparquet/index.js';
 import { parquetCompressors } from './codecs.js';
+import { FileProblem } from './errors.js';
 
 /** hyparquet AsyncBuffer over a ByteSource. */
 export function asyncBufferFrom(src) {
@@ -86,7 +87,12 @@ function int64Convert(arr, mode) {
 
 export async function openParquet(src, { geoparquet = false } = {}) {
   const file = asyncBufferFrom(src);
-  const metadata = await parquetMetadataAsync(file, { geoparquet });
+  let metadata;
+  try { metadata = await parquetMetadataAsync(file, { geoparquet }); } catch (e) {
+    if (e && (e.name === 'AbortError' || e.name === 'QuotaExceededError' || e.name === 'NotReadableError')) throw e;
+    const name = String(src?.name || src?.path || 'A .parquet file').split('/').pop();
+    throw new FileProblem(`${name} could not be read: it is damaged or cut short. Copy it again, then choose it again.`);
+  }
   const tree = parquetSchema(metadata);
   const rowGroups = [];
   let r = 0;

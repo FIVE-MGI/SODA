@@ -43,6 +43,7 @@ from pathlib import Path
 import numpy as np
 
 import flatfiles as ff
+from detect import norm
 from pyramid import Source
 
 PLATFORM = "cosmx"
@@ -79,7 +80,7 @@ def find_inputs(folder: Path) -> dict:
             except OSError:
                 continue
             for s in subs:
-                kind = IMAGE_DIRS.get(s.name.lower())
+                kind = IMAGE_DIRS.get(norm(s.name))
                 if kind is None:
                     nxt.append(s)
                     continue
@@ -356,7 +357,7 @@ def read_cells(inp: dict, table: dict | None, log=print) -> dict | None:
     fov, cid = ids[fcol], ids[ccol]
     is_cell = cid != 0
     n_bg = int((~is_cell).sum())
-    keep = np.array([not is_control(g) for g in feats])
+    keep = np.array([not is_control(g) for g in feats], bool)
     X = X[np.flatnonzero(is_cell)][:, np.flatnonzero(keep)].tocsr()
     fov, cid = fov[is_cell], cid[is_cell]
     genes = [g for g, k in zip(feats, keep) if k]
@@ -452,7 +453,7 @@ class Plan:
         g, x, y = self._tx_columns()
         sc = self._scan(log)
         names = sc["names"]
-        keep = np.array([bool(n) and not is_control(n) for n in names])
+        keep = np.array([bool(n) and not is_control(n) for n in names], bool)
         log(f"[cosmx] transcripts from {Path(self.inp['transcripts']).name}: {int(keep.sum())} genes, "
             f"{int((~keep).sum())} control targets left out")
         self._writer = ff.write_molecules(self.inp["transcripts"], g, x, y, names, keep, self.frame.to_px, size, um,

@@ -17,7 +17,6 @@
 // A gene file has no row index: it is in row order, so one merge walk against positions.bin
 // places it; if the walk fails, an exact (x, y) lookup does, and the misses are counted.
 // The core is plain functions (PLOTS) so Node can run the same code for the scanpy check.
-// Only unsigned typed arrays here: the de-identification check reads the signed names as IDs.
 /* eslint-env worker */
 
 const PLOTS = (() => {

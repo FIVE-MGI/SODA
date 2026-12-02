@@ -17,6 +17,7 @@
 //     }
 
 import { treeEntries, inputReaders } from '../expr/readers.js';
+import { FileProblem } from '../input/errors.js';
 import { applyCropFlip } from './image.js';
 import { pyFloat } from '../expr/pyjson.js';
 
@@ -53,7 +54,7 @@ async function planAkoya(ctx) {
   const { cand, o, tree } = ctx;
   const folder = cand.args.src;
   const paths = tree.children(folder).files.filter((f) => /\.tiff?$/i.test(f.name)).map((f) => f.path);
-  if (!paths.length) throw new Error(`no TIFFs in ${folder || 'the folder'}`);
+  if (!paths.length) throw new FileProblem(`There are no .tif images in ${baseOf(folder) || 'this folder'}. Choose the folder of marker images.`);
   const openOpts = { kind: 'akoya', folderName: baseOf(folder) || '', rgbSplit: !!o.rgbSplit };
   const raw = await openTiff(ctx, paths, openOpts);
   ctx.log(`[akoya] ${raw.nchannels} markers: ${raw.names.join(', ')}`);
@@ -67,7 +68,7 @@ async function planAkoya(ctx) {
 async function planVisium(ctx) {
   const { cand, o, tree, log } = ctx;
   const imagePath = o.image || cand.args.image;
-  if (!imagePath) throw new Error('Visium needs the full-resolution image given to spaceranger: add it, then choose it');
+  if (!imagePath) throw new FileProblem("The big microscope image (.tif) you gave Space Ranger is not here. Click 'Add more files...' and choose it.");
   const outs = cand.args.outs ?? '';
   if (tree.list().some((i) => i.type === 'tgz' && !i.expanded && i.path.startsWith(outs ? outs + '/' : ''))) {
     const { expandVisiumArchives } = await import('../formats/visium.js');
@@ -156,7 +157,7 @@ async function planStereoseqJob(ctx) {
   const a = cand.args;
   const file = async (p) => (p ? tree.file(p) : null);
   const imagePath = o.image || a.image;
-  if (!imagePath) throw new Error('Stereo-seq needs the registered image <SN>_HE_regist.tif (or ssDNA / DAPI)');
+  if (!imagePath) throw new FileProblem("The registered image (..._HE_regist.tif, ..._ssDNA_regist.tif or ..._DAPI_regist.tif) is not here. Click 'Add more files...' and choose it.");
   const openOpts = { kind: 'tiff', rgbSplit: true };
   const src = await openTiff(ctx, [imagePath], openOpts);
   if (src.nchannels === 1) {           // prepare.py: a grey registered image is named by its stain

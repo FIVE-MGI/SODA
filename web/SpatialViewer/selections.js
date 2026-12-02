@@ -1,5 +1,5 @@
-// Export shapes: the Draw a region shapes as GeoJSON out and in, and a CSV of the bins (cells) inside the shapes
-// with the instrument's own barcodes / cell ids.
+// The shapes' files in Save and load (Share tab): the Draw a region shapes as GeoJSON out and in, and a CSV of the
+// bins (cells) inside the shapes with the instrument's own barcodes / cell ids.
 //
 // The shapes live in viewer.js's state (S.lasso.shapes). This file reads them, adds new ones and asks viewer.js to
 // assign the bins again (api.changed = lassoShapesChanged); the volcano, the plots and Run UMAP then see a new shape
@@ -16,8 +16,8 @@
 // Polygon / MultiPolygon features (holes kept), and the MultiPoints written here. A QuPath export lines up only when
 // QuPath opened the same full-resolution image the export was made from (same crop, same flip, same scale).
 //
-// Barcodes. An export holds them by default (prepare.py export; --no-ids leaves them out, `prepare.py ids` adds them to
-// an export made without): expr/<key>/ids.txt.gz, one id per positions.bin row, named in the manifest's layer entry
+// Barcodes. An export holds them by default (prepare.py export; --no-ids leaves them out; preparing the dataset again
+// adds them): expr/<key>/ids.txt.gz, one id per positions.bin row, named in the manifest's layer entry
 // (`ids`). They are the instrument's barcodes / cell ids, checked against the platform's id format before writing (layerids.py): a
 // layer whose ids failed the check has none.
 /* exported SodaShapes */
@@ -37,11 +37,11 @@
   const L = () => { const S = api && api.state(); return S && S.lasso; };
   const msg = (t, err) => { const el = $("shMsg"); if (!el) return; el.textContent = t || ""; el.style.color = err ? "#ff8f8f" : ""; };
 
-  // ---- the section, in the Analyze tab under Draw a region -------------------------------------------------
+  // ---- the block, in Save and load (layout.js makes #saveShapesBox there and shows it with Draw a region's shapes) --
   function buildDom() {
-    const sec = document.createElement("section");
-    sec.className = "panel"; sec.id = "panelShapes"; sec.dataset.tab = "analyze"; sec.hidden = true;
-    sec.innerHTML = `<h2>Export shapes</h2>
+    const sec = document.createElement("div");
+    sec.id = "panelShapes"; sec.className = "save-shapes-body";
+    sec.innerHTML = `<div class="sub-h">Shapes</div>
       <div id="shNote" class="meta cs-note"></div>
       <div id="shPick" class="cs-pick" role="group" aria-label="Shapes to export"></div>
       <div class="btnrow">
@@ -51,15 +51,9 @@
         <button id="shIds" type="button" disabled title="One row per bin inside the shapes (the ticked ones, else all): its barcode or cell id, position and shape">Save barcodes (CSV)</button>
       </div>
       <div id="shMsg" class="meta cs-msg" role="status"></div>`;
-    const side = $("sidebar"), lasso = $("panelLasso");
-    if (window.SodaLayout) { side.appendChild(sec); window.SodaLayout.adopt(sec); }
-    else if (lasso) lasso.after(sec); else side.appendChild(sec);
-    // shown exactly when Draw a region is
-    if (lasso) {
-      const f = () => { if (sec.hidden !== lasso.hidden) sec.hidden = lasso.hidden; };
-      new MutationObserver(f).observe(lasso, { attributes: true, attributeFilter: ["hidden"] });
-      f();
-    }
+    // in Save and load; without the layout, in the place Save JSON is (Draw a region), which shows with the shapes
+    const box = $("saveShapesBox") || $("drawRegionBox") || $("sidebar");
+    box.appendChild(sec);
     $("shGeo").onclick = saveGeoJson;
     $("shGeoBtn").onclick = () => $("shGeoFile").click();
     $("shGeoFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) loadGeoJson(f); };
@@ -237,7 +231,7 @@
     const t = $("shIds");
     t.title = e && e.ids
       ? `One row per ${w.bin} inside the shapes (the ticked ones, else all): its ${e.ids.column === "cell_id" ? "cell id" : "barcode"}, position and shape`
-      : "This export has no barcode list for this layer (made with --no-ids, before lists were written by default, or its ids did not fit the platform's id format): run prepare.py ids on it";
+      : "This export has no barcode list for this layer (made with --no-ids, before lists were written by default, or its ids did not fit the platform's id format): prepare the dataset again, in the Prepare tab or with prepare.py export";
     syncButtons();
   }
   function syncButtons() {
@@ -255,7 +249,7 @@
     const S = api.state(), l = L(), um = api.um(), key = S.exprKey;
     const features = [], skipped = [];
     for (const s of scope()) {
-      const props = { objectType: "annotation", name: s.name, shape_type: s.kind === "circle" ? "circle" : s.kind === "free" ? "freehand" : s.def && s.def.geo ? "polygon" : "bins",
+      const props = { objectType: "annotation", name: s.name, shape_type: s.kind === "circle" ? "circle" : s.kind === "box" ? "rectangle" : s.kind === "free" ? "freehand" : s.def && s.def.geo ? "polygon" : "bins",
                       microns_per_pixel: um || null, dataset: S.dsId, color: hexRgb(s.hex) };
       let geometry;
       if (s.def && s.def.geo) geometry = { type: "MultiPolygon", coordinates: s.def.geo.map((rings) => rings.map(closed)) };
@@ -452,7 +446,7 @@
     const e = api.layer(), w = W();
     if (!e || !e.ids) {
       msg(`This export has no barcode list for this layer, so the ${w.bins} cannot be saved with their barcodes or cell ids. ` +
-          `It was exported with --no-ids, by a SODA from before the lists were written by default, or its ids did not fit the platform's id format (the export log says which). Add the list with prepare.py ids.`, true);
+          `It was exported with --no-ids, by a SODA from before the lists were written by default, or its ids did not fit the platform's id format (the export log says which). To add the list, prepare the dataset again: in the Prepare tab, or with prepare.py export.`, true);
       return;
     }
     msg("Reading the barcode list…");

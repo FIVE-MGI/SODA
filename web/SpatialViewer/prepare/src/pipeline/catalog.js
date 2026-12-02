@@ -12,7 +12,8 @@ export const GROUP_BY_KIND = {
   stereoseq: 'Spatial transcriptomics', geomx: 'Spatial transcriptomics', rnaseq: 'Single-cell RNA-seq', tiff: 'Images', akoya: 'Images',
   anndata: 'Spatial transcriptomics', spatialdata: 'Spatial transcriptomics', omezarr: 'Images',
 };
-const NEVER_UPLOAD = new Set(['sample_id_key.csv']);
+/** datasets.json could not be read or written: the run itself is fine, so the page shows this as a one-line warning. */
+export class CatalogProblem extends Error { constructor(msg) { super(msg); this.name = 'CatalogProblem'; } }
 
 export function groupFor(m) {
   const kind = m.kind || '';
@@ -30,7 +31,7 @@ export function mergeCatalog(oldText, found, { title = null, fresh = false, now 
   let old = { datasets: [] };
   if (oldText != null && !fresh) {
     try { old = JSON.parse(oldText.replace(/^﻿/, '')); } catch (e) {
-      throw new Error(`${CATALOG} could not be read (${e.message}). Fix the typo it points to, or replace it (labels and groups typed into it are then lost).`);
+      throw new CatalogProblem(`${CATALOG} in that folder could not be read (${e.message}), so it was not updated. Your dataset is saved.`);
     }
   }
   const entries = [], kept = new Set();
@@ -63,14 +64,11 @@ export async function updateCatalog(folder, { title = null, fresh = false, log =
     if (text == null) continue;
     let m;
     try { m = JSON.parse(text); } catch (e) { log(`[catalog] skipped ${name}: manifest.json unreadable (${e.message})`); continue; }
+    if (!m || typeof m !== 'object' || m.static !== true) { log(`[catalog] skipped ${name}: its manifest.json is not a SODA dataset`); continue; }
     if (m.id && m.id !== name) log(`[catalog] note: folder ${name} holds a manifest with id '${m.id}'; the folder name is what the page uses`);
     found.set(name, m);
   }
-  if (!found.size) throw new Error('no dataset folders (with a manifest.json) in this folder');
-  if (folder.privateFiles) {
-    const hits = await folder.privateFiles(NEVER_UPLOAD);
-    if (hits.length) throw new Error(`private file inside the export folder, remove it before uploading: ${hits.join(', ')}`);
-  }
+  if (!found.size) throw new CatalogProblem('no dataset folders (with a manifest.json) in this folder');
   const out = mergeCatalog(await folder.readText(CATALOG), found, { title, fresh, log });
   await folder.writeText(CATALOG, JSON.stringify(out, null, 1) + '\n');
   log(`[catalog] wrote ${CATALOG} (${out.datasets.length} dataset(s))`);

@@ -37,6 +37,7 @@ from pathlib import Path
 import numpy as np
 
 import flatfiles as ff
+from detect import find_name
 
 PLATFORM = "merscope"
 CONTROL_PREFIXES = ("blank",)
@@ -64,27 +65,32 @@ def find_inputs(folder: Path, cells_dir: Path | None = None) -> dict:
         if same:
             inp["cells"] = same                       # both tables of one segmentation run
     mosaics: dict[int, dict[str, Path]] = {}
-    idir = next((d for d in (folder / "images", folder) if d.is_dir() and any(_MOSAIC.match(p.name) for p in d.iterdir())), None)
+    images = find_name(folder, "images") or folder / "images"
+    idir = next((d for d in (images, folder) if d.is_dir() and any(_MOSAIC.match(p.name) for p in d.iterdir())), None)
     if idir:
         for p in sorted(idir.iterdir()):
             m = _MOSAIC.match(p.name)
             if m:
                 mosaics.setdefault(int(m.group(2)), {})[m.group(1)] = p
     inp["mosaics"] = mosaics
-    tdir = idir or folder / "images"
-    inp["transform"] = (tdir / TRANSFORM) if (tdir / TRANSFORM).exists() else None
-    inp["image_manifest"] = (tdir / "manifest.json") if (tdir / "manifest.json").exists() else None
+    tdir = idir or images
+    inp["transform"] = find_name(tdir, TRANSFORM)
+    inp["image_manifest"] = find_name(tdir, "manifest.json")
     return inp
 
 
 def read_transform(path: Path) -> np.ndarray:
     """The 3 x 3 micron -> mosaic pixel matrix (rows of numbers separated by spaces or commas)."""
-    rows = [[float(v) for v in re.split(r"[\s,]+", ln.strip()) if v]
-            for ln in Path(path).read_text(encoding="utf-8").splitlines() if ln.strip()]
-    A = np.array(rows, np.float64)
-    if A.shape != (3, 3):
-        raise SystemExit(f"[merscope] {path.name}: expected a 3 x 3 matrix, got {A.shape}")
-    return A
+    try:
+        rows = [[float(v) for v in re.split(r"[\s,]+", ln.strip()) if v]
+                for ln in Path(path).read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
+    except (OSError, ValueError, UnicodeDecodeError):
+        rows = None
+    if not rows or len(rows) != 3 or any(len(r) != 3 for r in rows):
+        shape = "unreadable" if rows is None else " / ".join(str(len(r)) for r in rows) + " numbers per line"
+        raise SystemExit(f"[merscope] {Path(path).name}: expected a 3 x 3 matrix, got {shape}. "
+                         f"Copy it again from the MERSCOPE output's images folder.")
+    return np.array(rows, np.float64)
 
 
 class Frame:
@@ -138,13 +144,18 @@ def read_cells(inp: dict, log=print) -> dict | None:
     idc = ff.pick(names, "cell", "EntityID", "cell_id") or names[0]
     X, ids, feats = ff.read_count_matrix(inp["matrix"], str_ids=(idc,))
     bc = [s.strip() for s in ids[idc]]
-    keep = np.array([not is_control(g) for g in feats])
+    keep = np.array([not is_control(g) for g in feats], bool)
     X = X[:, np.flatnonzero(keep)].tocsr()
     genes = [g for g, k in zip(feats, keep) if k]
     tab = read_cell_table(inp["cells"])
     row = {c: i for i, c in enumerate(tab["id"])}
     hit = np.array([row.get(b, -1) for b in bc], np.int64)
     ok = hit >= 0
+    if len(bc) and not ok.any():
+        raise SystemExit(f"[merscope] none of the {len(bc):,} cell ids in {Path(inp['matrix']).name} is in "
+                         f"{Path(inp['cells']).name} (e.g. {bc[0]!r} vs {tab['id'][0] if tab['id'] else 'no rows'!r}): "
+                         f"the two tables are from different runs. Use cell_by_gene and cell_metadata of one run "
+                         f"(--cells-dir <that folder>).")
     xy = np.full((len(bc), 2), np.nan, np.float64)
     xy[ok, 0] = np.asarray(tab["center_x"], np.float64)[hit[ok]]
     xy[ok, 1] = np.asarray(tab["center_y"], np.float64)[hit[ok]]
@@ -189,7 +200,7 @@ class Plan:
     def _stream(self, size, um, log, density=None):
         g, x, y = self._tx_columns()
         names = self._scan(log)["names"]
-        keep = np.array([bool(n) and not is_control(n) for n in names])
+        keep = np.array([bool(n) and not is_control(n) for n in names], bool)
         log(f"[merscope] transcripts from {Path(self.inp['transcripts']).name}: {int(keep.sum())} genes, "
             f"{int((~keep).sum())} Blank barcodes left out")
         self._writer = ff.write_molecules(self.inp["transcripts"], g, x, y, names, keep, self.frame.to_px, size, um,

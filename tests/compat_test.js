@@ -2,8 +2,8 @@
 // Old exports test: the CURRENT page must still open folders exported by older versions of
 // prepare.py, because those folders are already on people's storage.
 //
-// tests/fixtures/old_exports/<version>/<id>/ holds small synthetic exports written by old code
-// (tests/fixtures/old_exports/make_old_exports.py rebuilds them from git history):
+// tests/fixtures/old_exports/<version>.zip holds small synthetic exports written by old code, unpacked into a
+// temporary folder as <version>/<id>/ (tests/fixture_zip.js; make_old_exports.py there rebuilds them from git history):
 //   v1-20261002  first public version: tiles, expr (no region.bin / hvg / umap), overlays, an RNA-seq set
 //   v2-20261104  regions, hvg/, umap/ (no clustering names), first protein grid (mat/ with p1 / p99_5)
 //   v2-20261111  protein grid with bg-asinh-v1 + mean/sd, qc.json; before binqc/ and user clusters
@@ -31,7 +31,7 @@
 // Its own line, "packed exports (...): N passed, M failed", comes before the old exports line. A packed id
 // the data root cannot give is SKIPPED with a line saying so.
 //
-//   node tests/compat_test.js [--fixtures <dir>] [--only v1-20261002] [--python <python>]
+//   node tests/compat_test.js [--fixtures <dir of version .zip files or folders>] [--only v1-20261002] [--python <python>]
 //                             [--data-root <url or folder>] [--packed-ids visiumhd_pub,merscope_2] [--no-packed]
 //                             [--ports 8890,8891] [--shots <dir>] [--playwright <node_modules>]
 //
@@ -45,10 +45,11 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { unpacked } = require("./fixture_zip");
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const REPO = path.resolve(__dirname, "..");
-const FIX = path.resolve(arg("--fixtures", path.join(REPO, "tests", "fixtures", "old_exports")));
+const FIX = unpacked(path.resolve(arg("--fixtures", path.join(REPO, "tests", "fixtures", "old_exports"))), "soda-old-exports-");
 const PAGE = path.resolve(arg("--page", path.join(REPO, "web", "SpatialViewer")));
 const ONLY = arg("--only", "");
 const PYTHON = arg("--python", "");
@@ -65,7 +66,7 @@ for (const base of [arg("--playwright", ""), ...(process.env.NODE_PATH || "").sp
 if (!pw) { try { pw = require("playwright"); } catch (e) { /* none */ } }
 if (!pw) { console.log("SKIPPED: playwright is not installed (see the top of this file)"); process.exit(0); }
 
-// <version>/<id>/manifest.json (any other folder, e.g. __pycache__ of the generator, is not a version)
+// <version>/<id>/manifest.json (any other folder is not a version)
 const datasetsOf = (v) => fs.readdirSync(path.join(FIX, v)).filter((id) => fs.existsSync(path.join(FIX, v, id, "manifest.json"))).sort();
 const versions = fs.existsSync(FIX) ? fs.readdirSync(FIX).filter((v) => fs.statSync(path.join(FIX, v)).isDirectory())
   .filter((v) => (!ONLY || ONLY.split(",").includes(v)) && datasetsOf(v).length).sort() : [];
@@ -99,7 +100,7 @@ if (PYTHON) {
 }
 
 // ---- two small static servers: the exports (with CORS and Range, as blob storage) and the page ----
-const { sendFile, preflight } = require("./static_files");
+const { sendFile, preflight } = require("./test_data");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".bin": "application/octet-stream", ".geojson": "application/json" };
 const seen = [];                  // every data request: url, Range header, status (the packed checks read it)
 function handler(route) {

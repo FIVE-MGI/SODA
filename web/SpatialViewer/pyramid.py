@@ -22,13 +22,10 @@ Tile addressing (same as deck.gl's TileLayer):
 from __future__ import annotations
 
 import io
-import json
-import re
 import threading
 import time
-from functools import lru_cache
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Optional
 
 import numpy as np
 import tifffile
@@ -284,34 +281,8 @@ class TiffStackSource(Source):
         return None
 
     def _channel_names(self, nC) -> list[str]:
-        tf = self._tf
-        try:
-            ij = tf.imagej_metadata or {}
-            labels = ij.get("Labels")
-            if labels and len(labels) >= nC:
-                return [str(x) for x in labels[:nC]]
-        except Exception:
-            pass
-        try:
-            ome = tf.ome_metadata
-            if ome:
-                names = re.findall(r'<Channel[^>]*?\sName="([^"]*)"', ome)
-                if len(names) >= nC:
-                    return names[:nC]
-        except Exception:
-            pass
-        # qptiff / PerkinElmer: per-page XML with <Name> or <Biomarker>
-        names = []
-        try:
-            for pg in self._series.pages[:nC]:
-                d = pg.description or ""
-                m = re.search(r"<Biomarker>(.*?)</Biomarker>", d) or re.search(r"<Name>(.*?)</Name>", d)
-                names.append(m.group(1).strip() if m else "")
-        except Exception:
-            names = []
-        if names and any(names):
-            return [n or f"ch{i}" for i, n in enumerate(names)]
-        return [f"ch{i}" for i in range(nC)]
+        import detect
+        return detect.channel_names(self._tf, self._series, nC)
 
     def read_band(self, c, y0, y1):
         if self._rgb_split:

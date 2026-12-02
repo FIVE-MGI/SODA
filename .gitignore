@@ -1,18 +1,7 @@
 # web/SpatialViewer/config.js is tracked: every copy of SODA ("Use this template") edits its own
 # (its data folder, title, logos). A private study's settings belong in a private copy, not here.
 
-# Local branding assets (an older layout kept logos here; a copy's own logos go next to config.js)
-web/SpatialViewer/logos/
-
-# deck.gl and umap-js, put there by `python web/SpatialViewer/prepare.py vendor` (pinned in libs.js; not committed)
-web/SpatialViewer/vendor/
-
-# The de-identification key: maps published numbers back to real sample IDs. Never commit it.
-sample_id_key.csv
-*_key.csv
-
-# Secrets: a password file (the old server.py's) and any local environment file
-.password
+# Secrets: any local environment file
 .env
 
 # Python / Node
@@ -33,11 +22,3 @@ Thumbs.db
 
 # python -m pytest tests/smoke_test.py
 .pytest_cache/
-
-# Desktop app builds (app/build_release.ps1, app/build_release_mac.sh write outside the repo;
-# these catch a bare 'pyinstaller app/SODA.spec' run from here)
-app/_buildinfo.py
-/build/
-/dist/
-app/build/
-app/dist/

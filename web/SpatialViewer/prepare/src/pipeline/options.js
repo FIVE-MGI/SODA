@@ -17,24 +17,20 @@ export const OPTIONS = [
   // ---- every kind
   { key: 'id', label: 'Dataset name (used in the link)', type: 'text', default: '', help: 'letters, digits, - and _ only' },
   { key: 'label', label: 'Title shown in SODA', type: 'text', default: '', help: 'defaults to the dataset name' },
-  { key: 'pixelSize', label: 'Pixel size (µm per pixel)', type: 'number', default: null, kinds: IMAGE_KINDS, min: 0,
+  { key: 'pixelSize', label: 'Pixel size (\u00b5m per pixel)', type: 'number', default: null, kinds: IMAGE_KINDS, min: 0,
     help: 'empty: read from the file. Sets the scale bar and the protein squares' },
   { key: 'noUmap', label: 'Skip the UMAP and clusters', type: 'bool', default: false,
     kinds: [...EXPR_KINDS, ...GRID_KINDS], help: 'the slowest step; SODA works without it' },
   { key: 'fmt', label: 'Tile format', type: 'select', default: 'jpg', choices: ['jpg', 'png'], kinds: IMAGE_KINDS, more: true,
     help: 'jpg is smaller (SODA export default); png is lossless' },
-  { key: 'tile', label: 'Tile size (pixels)', type: 'number', default: 1024, kinds: IMAGE_KINDS, more: true, min: 16 },
   { key: 'overlays', label: 'Drawings to show on top (GeoJSON)', type: 'overlays', default: [], kinds: IMAGE_KINDS, more: true,
     help: 'GeoJSON files in image pixel coordinates; a file of regions also labels every spot / cell by region' },
-  { key: 'noCelltypes', label: 'Skip the suggested cell types', type: 'bool', default: false, kinds: [...EXPR_KINDS, ...GRID_KINDS], more: true },
   { key: 'markers', label: 'Marker list for the cell types', type: 'select', default: 'auto', more: true,
     choices: ['auto', 'rna_generic.json', 'protein_generic.json', 'brain.json', 'nerve.json', 'akoya_nerve.json'], kinds: [...EXPR_KINDS, ...GRID_KINDS] },
-  { key: 'umapSample', label: 'UMAP sample size', type: 'number', default: null, more: true, kinds: [...EXPR_KINDS, ...GRID_KINDS], min: 1 },
   { key: 'noHvg', label: 'Skip the gene chunks for "circle -> UMAP"', type: 'bool', default: false, kinds: EXPR_KINDS, more: true },
-  { key: 'ids', label: 'Barcode / cell id files', type: 'select', default: 'auto', choices: ['auto', 'off', 'strict'], kinds: EXPR_KINDS, more: true },
-  { key: 'gridUm', label: 'Protein squares (µm; 0 = none)', type: 'number', default: 16, kinds: GRID_KINDS, more: true, min: 0,
+  { key: 'ids', label: 'Barcode / cell id files', type: 'select', default: 'auto', choices: ['auto', 'off'], kinds: EXPR_KINDS, more: true },
+  { key: 'gridUm', label: 'Protein squares (\u00b5m; 0 = none)', type: 'number', default: 16, kinds: GRID_KINDS, more: true, min: 0,
     help: 'marker means per square, for image datasets without counts' },
-  { key: 'tissueSmoothUm', label: 'Tissue smoothing (µm)', type: 'number', default: 100, kinds: GRID_KINDS, more: true, min: 0 },
   { key: 'userClusters', label: 'Your own UMAP / clusters (CSV)', type: 'userclusters', default: null, kinds: ['visium', 'xenium', 'merscope', 'cosmx', 'stereoseq'], more: true,
     help: 'a CSV of barcode, x, y (embedding) and / or CSVs of barcode, column...; for one layer' },
   // ---- image files
@@ -42,7 +38,6 @@ export const OPTIONS = [
   { key: 'crop', label: 'Crop x0,y0,x1,y1 (pixels)', type: 'text', default: '', kinds: CROP_KINDS, more: true,
     help: 'build only that rectangle (whole slides with several samples)' },
   { key: 'flip', label: 'Mirror', type: 'select', default: '', choices: ['', 'h', 'v', 'hv'], kinds: CROP_KINDS, more: true },
-  { key: 'rgbSplit', label: 'RGB files as three channels', type: 'bool', default: false, kinds: ['akoya'], more: true },
   // ---- visium
   { key: 'image', label: 'Full-resolution image given to spaceranger', type: 'path', default: null, kinds: ['visium'] },
   { key: 'bins', label: 'Bin sizes', type: 'text', default: '', kinds: ['visium', 'stereoseq'], more: true,
@@ -52,9 +47,9 @@ export const OPTIONS = [
   { key: 'noCells', label: 'Skip the cells layer', type: 'bool', default: false, kinds: [...CELL_KINDS, 'stereoseq'], more: true },
   { key: 'noTranscripts', label: 'Skip the molecules', type: 'bool', default: false, kinds: [...CELL_KINDS, 'spatialdata'], more: true },
   { key: 'noOutlines', label: 'Skip the cell outlines (dots only)', type: 'bool', default: false, kinds: OUTLINE_KINDS, more: true },
-  { key: 'outlineToleranceUm', label: 'Outline simplification (µm)', type: 'number', default: null, kinds: ['xenium'], more: true },
+  { key: 'outlineToleranceUm', label: 'Outline simplification (\u00b5m)', type: 'number', default: null, kinds: ['xenium'], more: true },
   { key: 'qvMin', label: 'Minimum transcript quality (QV)', type: 'number', default: 20, kinds: ['xenium'], more: true },
-  { key: 'backgroundUm', label: 'Background pixel size without images (µm)', type: 'number', default: null,
+  { key: 'backgroundUm', label: 'Background pixel size without images (\u00b5m)', type: 'number', default: null,
     kinds: ['xenium', 'merscope', 'anndata', 'spatialdata'], more: true },
   { key: 'images', label: 'Images', type: 'select', default: 'auto', choices: ['auto', 'morphology', 'composite', 'none'], kinds: ['cosmx', 'merscope'], more: true },
   { key: 'z', label: 'z-plane', type: 'number', default: null, kinds: ['cosmx', 'merscope', 'omezarr', 'anndata', 'spatialdata'], more: true },
@@ -62,7 +57,7 @@ export const OPTIONS = [
   { key: 'fovY', label: 'FOV y direction', type: 'select', default: 'auto', choices: ['auto', 'up', 'down'], kinds: ['cosmx'], more: true },
   { key: 'tissue', label: 'Tissue cut', type: 'select', default: 'auto', choices: ['auto', 'mask', 'contour', 'none'], kinds: ['stereoseq'], more: true },
   { key: 'offset', label: 'Chip offset X,Y', type: 'text', default: '', kinds: ['stereoseq'], more: true },
-  { key: 'dnbUm', label: 'DNB pitch (µm)', type: 'number', default: null, kinds: ['stereoseq'], more: true },
+  { key: 'dnbUm', label: 'DNB pitch (\u00b5m)', type: 'number', default: null, kinds: ['stereoseq'], more: true },
   { key: 'barcodes', label: 'Cell barcodes', type: 'select', default: 'xy', choices: ['xy', 'stereopy'], kinds: ['stereoseq'], more: true },
   { key: 'embedding', label: 'Embedding (obsm key)', type: 'text', default: 'X_umap', kinds: ['rnaseq'], more: true },
   // ---- standard formats
@@ -70,7 +65,7 @@ export const OPTIONS = [
   { key: 'library', label: 'Image library', type: 'text', default: '', kinds: ['anndata'], more: true },
   { key: 'spatialKey', label: 'Positions (obsm key)', type: 'text', default: 'spatial', kinds: ['anndata'], more: true },
   { key: 'matrix', label: 'Counts (X, raw or a layer name)', type: 'text', default: '', kinds: ['anndata', 'spatialdata'], more: true },
-  { key: 'coordsUm', label: 'Positions are in µm (µm per unit)', type: 'number', default: null, kinds: ['anndata', 'spatialdata'], more: true },
+  { key: 'coordsUm', label: 'Positions are in \u00b5m (\u00b5m per unit)', type: 'number', default: null, kinds: ['anndata', 'spatialdata'], more: true },
   { key: 'table', label: 'Table', type: 'text', default: '', kinds: ['spatialdata'], more: true },
   { key: 'region', label: 'Region', type: 'text', default: '', kinds: ['spatialdata'], more: true },
   { key: 'coordinateSystem', label: 'Coordinate system', type: 'text', default: '', kinds: ['spatialdata'], more: true },
@@ -123,7 +118,7 @@ export function normalizeOptions(kind, given = {}) {
   if (out.offset) out.offset = parseNums(out.offset, 2, 'Chip offset');
   if (out.fmt === 'jpeg') out.fmt = 'jpg';
   // export.py: no UMAP -> no cell types
-  out.celltypes = !(out.noCelltypes || out.noUmap);
+  out.celltypes = !out.noUmap;
   return out;
 }
 

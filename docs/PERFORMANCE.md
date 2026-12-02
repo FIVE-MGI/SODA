@@ -98,7 +98,7 @@ in turn, twice each (both runs shown):
 | 50,000 | on | 228 / 196 s | 93 / 142 s | 16.7 / 33.0 s (fast mode) |
 
 Every bin gives the same layout and clusters as before, bit for bit in the same browser. Above
-20,000 bins the default is fast mode (a 10,000-bin sample; see PREPARING_DATA.md). On every bin,
+20,000 bins the default is fast mode (a 10,000-bin sample; see REFERENCE.md). On every bin,
 the layout's epochs are most of the time (63 of the 93 s at 50,000 bins, Leiden on), then the
 nearest neighbours (11 s) and Leiden (15 s, run alongside the layout). Changing only the
 resolution of a 50,000-bin run re-clustered the kept layout in 14-24 s.

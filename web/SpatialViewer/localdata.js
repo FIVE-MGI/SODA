@@ -27,8 +27,6 @@
 //   window.SodaLocal.open(x, { want })     x: a FileSystemDirectoryHandle, a FileList / File[] (with
 //                                           webkitRelativePath), a .zip File, or { name, files: [[path, File], ...] }
 //   postMessage({ type: "soda-local-open", data: x }, location.origin)    the same, from another window of this site
-//
-// Only unsigned typed arrays here (the de-identification check reads the signed names as sample IDs).
 /* exported SodaLocal */
 (function () {
   "use strict";
@@ -41,7 +39,7 @@
   const IDB = "soda-local", STORE = "folders", IDB_KEEP = 8;
   const CAN_PICK_DIR = typeof window.showDirectoryPicker === "function";
   const NOTHING_SENT = "Nothing is uploaded or sent anywhere: the files are read in this browser tab only.";
-  const WHAT_TO_PICK = "Pick the folder SODA's Prepare tab or export made: it has manifest.json in it (or datasets.json, for several datasets). A .zip of that folder works too.";
+  const WHAT_TO_PICK = "Pick the folder SODA's Prepare tab saved to (it has datasets.json in it), or one dataset's folder (it has manifest.json in it). A .zip of that folder works too.";
   const LINK_MSG = "This dataset is a folder on this computer, so a link to it cannot open anywhere else. " +
     "To share it, upload the folder (blob storage, GitHub Pages, any web host) and share a ?data= link: see docs/SHARE_YOUR_DATA.md. " +
     "Save JSON still keeps this view in a file.";
@@ -550,7 +548,7 @@
     if (!card || card.querySelector(".soda-local")) return;
     const sec = el("div", { className: "soda-local" });
     sec.append(el("h3", {}, "Look at data on this computer"),
-      el("p", { className: "hint" }, "Open the folder SODA's Prepare tab or export made (it has manifest.json in it), or a .zip of it."));
+      el("p", { className: "hint" }, "Open the folder SODA's Prepare tab saved to (it has datasets.json in it), or one dataset's folder, or a .zip of it."));
     const row = el("div", { className: "row" });
     if (again) row.append(again);
     const b = el("button", { type: "button", className: again ? "" : "main", id: "sodaOpenFolder" }, "Open a folder on this computer");

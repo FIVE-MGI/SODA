@@ -35,7 +35,7 @@ const path = require("path");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const { spawnSync } = require("child_process");
-const { sendFile, preflight } = require("./static_files");
+const { sendFile, preflight } = require("./test_data");
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const REPO = path.resolve(__dirname, "..");
@@ -221,7 +221,7 @@ function pythonReference() {
     fs.rmSync(path.join(cache, C.id), { recursive: true, force: true }); fs.rmSync(path.join(dest, C.id), { recursive: true, force: true });
     const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONIOENCODING: "utf-8" };
     const steps = [[...C.prepare(path.join(WORK, "in", C.src)), "--id", C.id, "--out", cache],
-      ["export", "--id", C.id, "--out", cache, "--dest", dest, "--fmt", "png", "--grid-um", "0", "--no-umap", "--workers", "1"]];
+      ["export", "--id", C.id, "--out", cache, "--dest", dest, "--fmt", "png", "--grid-um", "0", "--no-umap"]];
     for (const a of steps) {
       const r = spawnSync(PYTHON, ["-B", path.join(PAGE, "prepare.py"), ...a], { encoding: "utf8", env, cwd: WORK, maxBuffer: 64 << 20 });
       fs.appendFileSync(path.join(WORK, `py-${C.id}.log`), `$ prepare.py ${a.join(" ")}\n${r.stdout}\n${r.stderr}\n`);

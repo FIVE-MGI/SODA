@@ -188,7 +188,7 @@ export async function runPipeline({ tree, cand, options, sink, scratch = null, b
   }
   const r = await exportExpr({ layers: f.layers, sink, datasetKind: f.datasetKind, overlays: ovs.map((v) => ({ file: v.file, geojson: v.geojson })),
     molecules: f.molecules || null, moleculesMeta: f.moleculesMeta || {}, hooks: exprHooks, hvg: !o.noHvg, writeIdsFlag: o.ids !== 'off',
-    idsStrict: o.ids === 'strict', scratch, budgetBytes, freeLayers: true, signal, log });
+    scratch, budgetBytes, freeLayers: true, signal, log });
   checkAbort();
   for (const ov of ovs) {
     const w = r.overlays.find((x) => x.file === ov.file);

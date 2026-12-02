@@ -1,5 +1,5 @@
-# Core: prepare (ingest), export (static tree) and deid.
-# Clustering for the whole-section UMAP is optional: requirements-clustering.txt.
+# SODA's packages: prepare (ingest), export (static tree) and the whole-section UMAP and clusters.
+# install.ps1 / install.sh install the exact versions in requirements-lock.txt instead.
 numpy>=2.0
 # tifffile 2025.x needs zarr 3 for aszarr(); the pyramid code uses the zarr 2 API,
 # so tifffile, zarr and numcodecs are held together on the zarr-2 line.
@@ -11,3 +11,8 @@ pillow>=10
 h5py>=3.12
 pyarrow>=17
 scipy>=1.14
+# whole-section UMAP + Leiden clusters at export (sectionumap.py); without them the export skips umap/
+scikit-learn>=1.3
+umap-learn>=0.5.5
+igraph>=0.10
+leidenalg>=0.10

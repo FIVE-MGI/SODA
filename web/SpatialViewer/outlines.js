@@ -2,7 +2,7 @@
 // cell bins), drawn instead of the dots once the cells are large enough on screen.
 //
 // The export holds them as spatial tiles of quantised polygons (cellshapes.py, format
-// "poly-u16-tiles", docs/DATA_FORMAT.md): expr/<key>/shapes/<set>/index.json and <tx>_<ty>.bin,
+// "poly-u16-tiles", written by cellshapes.py): expr/<key>/shapes/<set>/index.json and <tx>_<ty>.bin,
 // set = "cell" or "nucleus". A tile lists, for each polygon, the row of positions.bin it belongs
 // to, so an outline is coloured, lit, greyed and picked by row exactly as its dot is.
 //
@@ -16,7 +16,6 @@
 //   - A cell listed without an outline (count 0 in the tile) keeps its dot.
 // viewer.js owns the colouring (genes, clusters, selection, quality filter) and hands it over
 // through ctx.colors(); this file owns the tiles, the layers and the two controls.
-// Only unsigned typed arrays here: the de-identification check reads the signed names as IDs.
 /* exported SodaOutlines */
 (function () {
   "use strict";

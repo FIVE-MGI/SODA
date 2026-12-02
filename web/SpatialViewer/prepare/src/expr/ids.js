@@ -1,6 +1,5 @@
 // Per-layer id list (reference/soda-main/layerids.py): expr/<key>/ids.txt.gz, one id per row of positions.bin.
-// Gate 1 (the platform's id format, a full match) is ported; gate 2 (deid.py sample-ID patterns) is not
-// (docs/DECISIONS.md). gzip comes from CompressionStream, which has no level setting: the decompressed text
+// The ids are checked against the platform's id format (a full match). gzip comes from CompressionStream, which has no level setting: the decompressed text
 // is identical to SODA's, the compressed bytes (and so the manifest "bytes") are not.
 
 export const FILE = 'ids.txt.gz';
@@ -28,7 +27,7 @@ export function platformOf(datasetKind, meta) {
   return null;
 }
 
-/** layerids.problem without the deid gate: [kind, reason] or null. */
+/** layerids.problem (the id-format check): [kind, reason] or null. */
 export function problem(ids, platform) {
   if (platform in FULL) {
     const rx = FULL[platform];

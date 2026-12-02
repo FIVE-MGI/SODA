@@ -6,14 +6,14 @@ r"""Smoke test: the page's own files, the public example exports, and (with thei
     python tests/smoke_test.py --exports <folder>                  (check exports made earlier, run nothing)
     python -m pytest tests/smoke_test.py                           (same test, if pytest is installed)
 
-The synthetic demo data and its generators are gone (19 Nov 2026); the test runs on the public datasets of
+The test runs on the public datasets of
 REPRODUCE.md section 9 instead. Its three parts:
 
 1. Always (no data needed): the built-in marker lists and the channel-name cleanup (celltypes.py = lasso_worker.js),
    the seam check on profiles with a known answer, the page's files (index.html, viewer.js tile path, diag.js, every
    .js parses), the BLAS / OpenMP thread cap (threadcap.py) and the PCA on one thread, the dataset picker, the tabbed
    layout, the cell-outline controls, sharing (viewlink.js, compare.js), your own results (ownres.js), the pinned libraries
-   (libs.js, vendor.py, sw.js removing the old offline use) and the notebook.
+   (libs.js, sw.js removing the old offline use) and the notebook.
 
 2. The pipeline, only with the raw files: --raw-data <dir> or SODA_RAW_DATA=<dir>, laid out as REPRODUCE.md section 9
    downloads them (<dir>/xenium_pub/data.zarr, <dir>/visiumhd_pub/..., one folder per dataset id). For each public
@@ -48,7 +48,7 @@ parquet / h5 only), the float32 image cast, tile-seam correction, the lab's own 
 --cells), standard formats other than SpatialData (spatial AnnData, OME-Zarr), cell outlines from every file form,
 automatic detection and batch export, the notebook's dataset finder, and gene packs against loose files.
 
-Without the optional clustering packages (requirements-clustering.txt) an export has no umap/ and its checks say so.
+Without the clustering packages (scikit-learn, umap-learn, igraph, leidenalg) an export has no umap/ and its checks say so.
 Exit code 0 = all checks passed, 1 = a check failed, 2 = a command failed.
 """
 from __future__ import annotations
@@ -474,7 +474,7 @@ def check_notebook(c: Checker):
         return
     c.ok(nb.get("nbformat") == 4 and isinstance(nb.get("cells"), list), "notebook: nbformat 4")
     code = [x for x in nb["cells"] if x["cell_type"] == "code"]
-    c.ok(len(code) >= 10 and all(not x.get("outputs") and x.get("execution_count") is None for x in code),
+    c.ok(len(code) >= 8 and all(not x.get("outputs") and x.get("execution_count") is None for x in code),
          "notebook: no saved outputs or execution counts")
     bad = []
     for x in code:
@@ -506,15 +506,12 @@ def check_notebook(c: Checker):
          "notebook: Section 2 finds the datasets with batch.find_datasets (no copy of its own) and has the OPTIONS dictionary")
     c.ok(not any(s in src + helper for s in ("cell_by_gene", 'glob("*.qptiff', "morphology_focus", "_regist")),
          "notebook: no per-kind file finding of its own, in the cells or soda_notebook.py (detect.py has it)")
-    # the same scripts as the command lines, and the printed lines (and safety gates) the docs and the paper show
-    kept = ["prepare.py", "catalog.py", "static_serve.py",
-            "'READY' if not d['problems'] else 'FIX  '", "THE LINK TO SHARE:", "OK: a page on {origin} can read your folder.",
-            'Answer the question first: set IS_THIS_DATA_PUBLIC = "yes" or "no"', "removed the '?...' part of CLOUD_URL",
-            "anyone holding it can read the data", "keep the key file outside the work folder and the repository"]
+    # the same scripts as the command lines, and the printed lines the docs and the paper show
+    kept = ["prepare.py", "static_serve.py", "'READY' if not d['problems'] else 'FIX  '", "batch.main("]
     gone = [s for s in kept if s not in helper]
-    c.ok(not gone, f"notebook: soda_notebook.py runs the same scripts and keeps the printed lines and gates ({gone})")
-    c.ok('IS_THIS_DATA_PUBLIC = ""' in src and "soda.share(IS_THIS_DATA_PUBLIC)" in src,
-         "notebook: Section 6 asks is this data public? (empty until answered)")
+    c.ok(not gone, f"notebook: soda_notebook.py runs the same scripts and keeps the printed lines ({gone})")
+    c.ok("soda.run_all()" in src and "def prepare_all" not in helper and "def export_all" not in helper,
+         "notebook: Section 3 is one cell that runs prepare.py batch (batch.main)")
     # the advanced settings cell names every setting of soda.advanced(), with its default
     try:
         soda = notebook_helper()
@@ -527,14 +524,14 @@ def check_notebook(c: Checker):
             try:
                 given[k.arg] = ast.literal_eval(k.value)
             except ValueError:
-                given[k.arg] = defaults.get(k.arg) if ast.unparse(k.value) == "soda.DEFAULT_KEY_FILE" else ast.unparse(k.value)
+                given[k.arg] = ast.unparse(k.value)
         c.eq(given, defaults, "notebook: the advanced settings cell lists every setting with soda.advanced()'s default")
     except Exception as e:  # noqa: BLE001
         c.ok(False, f"notebook: the advanced settings cell ({type(e).__name__}: {e})")
     text = "\n".join("".join(x["source"]) for x in nb["cells"] if x["cell_type"] == "markdown")
-    heads = [ln for ln in text.splitlines() if ln.startswith("## ")]
-    c.ok([h.split(".", 1)[0] for h in heads] == [f"## {i}" for i in range(7)],
-         f"notebook: Sections 0 to 6 in order ({heads})")
+    heads = [ln for ln in text.splitlines() if ln.startswith("## ") and ln[3:4].isdigit()]
+    c.ok([h.split(".", 1)[0] for h in heads] == [f"## {i}" for i in range(5)],
+         f"notebook: Sections 0 to 4 in order ({heads})")
     c.ok("own folder under `inputs/`" in text and "How sure" not in helper.split("HOW_SURE", 1)[0] and "`kind`" in text,
          "notebook: Section 1 says one folder per dataset, Section 2 documents the kind override")
 
@@ -545,7 +542,7 @@ def check_marker_lists(c: Checker):
     sys.path.insert(0, str(APP))
     try:
         import celltypes
-        import seams  # noqa: F401  (used below)
+        import seams
     finally:
         sys.path.pop(0)
     for name, prot in (("protein_generic.json", True), ("rna_generic.json", False), ("akoya_nerve.json", True),
@@ -577,7 +574,6 @@ def check_marker_lists(c: Checker):
     print(f"    marker lists ok; norm_name {len(cases) - len(bad)}/{len(cases)} cases")
 
     # the seam check on profiles with a known answer: camera tiles 480 px wide, 360 px high
-    import seams
     rng = np.random.default_rng(0)
     W, H = 9600, 7200
     smooth = lambda n: np.convolve(rng.normal(0, 1, n + 400), np.ones(200) / 200, mode="valid")[:n] * 20 + 60
@@ -600,8 +596,7 @@ def check_viewer_page(c: Checker, root: Path, log_path: Path):
     """The page's files hang together, and the tile path keeps its fallbacks and its error reports."""
     html = (APP / "index.html").read_text(encoding="utf-8")
     refs = re.findall(r'<(?:script|link)[^>]+?(?:src|href)="([^"]+)"', html)
-    # vendor/ holds the libraries only after `prepare.py vendor` (git-ignored, version in the path): check_libs
-    local = [r for r in refs if not re.match(r"https?:", r) and not r.startswith("vendor/")]
+    local = [r for r in refs if not re.match(r"https?:", r)]
     for r in local:
         name, _, query = r.partition("?")
         if name != "config.js":                      # config.js is each deployment's own file (git-ignored)
@@ -857,13 +852,29 @@ def check_layout(c: Checker):
          "snapshot.js: its Save image section names its tab and is handed to the layout")
     c.ok("cellsets.js" not in names and not (APP / "cellsets.js").exists() and "panelSets" not in js["layout.js"],
          "Cell sets (cellsets.js) are gone (cut in the final release): no script, no section")
-    c.ok('sec.dataset.tab = "view"' in js["binpaint.js"] and "SodaLayout.adopt(sec)" in js["binpaint.js"],
-         "binpaint.js: its Colour by a value section names its tab and is handed to the layout")
+    # one Colour bins by menu (Analyze, Colour and clusters): binpaint.js adds no section, only the boxes its three
+    # choices need, under the menu
+    c.ok("SodaLayout.adopt" not in js["binpaint.js"] and "dataset.tab" not in js["binpaint.js"] and 'closest("label")' in js["binpaint.js"]
+         and 'id="paintMode"' not in js["binpaint.js"],
+         "binpaint.js: no section of its own; its boxes go under the Colour bins by menu")
+    c.ok(all(re.search(rf'<option value="{v}"[^>]*>', html) for v in ("gene", "cluster", "celltype", "value", "pair", "set"))
+         and re.search(r'<select id="colorBy">', html) is not None,
+         "index.html: Colour bins by (#colorBy) holds every choice: genes, clusters, cell type, a value per bin, two genes, gene set score")
+    # one drawing toolbar (Draw a region) for the tissue and the UMAP: Box, Circle, Freehand and + (add)
+    bar = re.search(r'id="drawBar".*?</div>', html, re.S)
+    c.ok(bar is not None and all(f'id="{i}"' in bar.group(0) for i in ("selBox", "lassoCircle", "lassoFree", "drawAdd"))
+         and 'id="selFree"' not in html and 'id="selAdd"' not in html and 'id="lpTool"' not in html,
+         "index.html: one drawing toolbar (#drawBar: Box, Circle, Freehand, +), no second set of drawing buttons")
     c.ok("binpaint.js" in names, "index.html loads binpaint.js")
     c.ok("measure.js" not in names and not (APP / "measure.js").exists() and "panelMeasure" not in js["layout.js"],
          "Measure (measure.js) is gone (cut in the final release): no script, no section")
-    c.ok('sec.dataset.tab = "analyze"' in js["selections.js"] and "SodaLayout.adopt(sec)" in js["selections.js"],
-         "selections.js: its Export shapes section names its tab and is handed to the layout")
+    # one Save and load (Share): Save / Load JSON and Save CSV move there (layout.js), and selections.js puts the
+    # shapes' GeoJSON and barcodes in its #saveShapesBox, not a section of its own
+    c.ok("SodaLayout.adopt" not in js["selections.js"] and "dataset.tab" not in js["selections.js"] and '$("saveShapesBox")' in js["selections.js"],
+         "selections.js: no section of its own; Save / Load GeoJSON and Save barcodes go in Save and load (#saveShapesBox)")
+    c.ok('"saveShapesBox"' in js["layout.js"] and all(f'"{i}"' in js["layout.js"][js["layout.js"].index('newSection("panelSave"'):]
+                                                       for i in ("lassoSaveJson", "lassoLoadBtn", "lassoSaveCsv")),
+         "layout.js: Save and load holds Save JSON, Load JSON, Save CSV and the shapes' files")
     # ids the layout makes must be new; ids it moves must exist (in the page or in the script that builds them)
     new_ids = set(i for i, _ in made) | set(re.findall(r'el\("\w+", "[^"]*", "(\w+)"\)', js["layout.js"]))
     clash = sorted(new_ids & set(ids))
@@ -875,12 +886,11 @@ def check_layout(c: Checker):
     order = js["layout.js"][js["layout.js"].index("const ORDER = {"):js["layout.js"].index("const KEY = ")]
     ordered = set(re.findall(r'"(panel\w+)"', order))
     more = order[order.index("const MORE = {"):]
-    c.ok(set(re.findall(r'"(panel\w+)"', more)) == {"panelPaint", "panelOwn", "panelBinQc"},
-         "layout.js: Colour by a value, Your own results and the quality filter are behind their tab's More options")
+    c.ok(set(re.findall(r'"(panel\w+)"', more)) == {"panelOwn", "panelBinQc"},
+         "layout.js: Your own results and the quality filter are behind the Analyze tab's More options (the three colourings are in Colour bins by)")
     c.ok("function buildTabMore(tab)" in js["layout.js"] and "if (behindMore(sec)) setTabMore(tab, true, false);" in js["layout.js"],
          "layout.js: a tab's More options is built, and show() opens it for a section behind it")
-    known = {sid for sid, _ in secs} | {i for i, _ in made} | {"panelPlots", "panelImage", "panelPaint", "panelShapes",
-                                                               "panelOwn", "panelCompare"}
+    known = {sid for sid, _ in secs} | {i for i, _ in made} | {"panelPlots", "panelImage", "panelOwn", "panelCompare"}
     c.ok(not (ordered - known), f"layout.js orders sections that do not exist: {sorted(ordered - known)}")
     for needle, f, what in (("lay.opening(false, tok)", "viewer.js", "tells the layout when a dataset starts and stops opening"),
                             ("SodaLayout.wording", "viewer.js", "hands its wording function to the layout"),
@@ -1035,7 +1045,6 @@ def check_sharing(c: Checker, log_path: Path):
 def check_libs(c: Checker):
     """The pinned libraries agree everywhere, nothing widens the page's Content-Security-Policy, and sw.js only
     removes the service worker and caches of the old offline use (removed in 0.10.0)."""
-    import tempfile
     html = (APP / "index.html").read_text(encoding="utf-8")
     js = {f: (APP / f).read_text(encoding="utf-8") for f in ("libs.js", "sw.js", "lasso_worker.js", "viewer.js", "layout.js", "diag.js")}
     m = re.search(r"/\* LIBS-JSON \*/(.*?)/\* END-LIBS-JSON \*/", js["libs.js"], re.S)
@@ -1045,16 +1054,10 @@ def check_libs(c: Checker):
          f"libs.js: deck.gl and umap-js, each with a version, a path, a size and a SHA-384: {sorted(libs)}")
     tags = re.findall(r"<script\b[^>]*>", html)
     srcs = [re.search(r'src="([^"]+)"', s).group(1) for s in tags if 'src="' in s]
-    deck = libs.get("deck", {})
-    vtag = next((s for s in tags if 'src="vendor/' in s), "")
-    c.ok(f'src="vendor/{deck.get("path")}"' in vtag and f'integrity="{deck.get("sri")}"' in vtag and "data-soda-lib" in vtag,
-         "index.html: deck.gl from vendor/<path> with libs.js's SHA-384 as its integrity, marked data-soda-lib")
     names = [s.split("?")[0] for s in srcs]
-    vname = f"vendor/{deck.get('path')}"
-    c.ok(all(n in names for n in ("libs.js", vname, "diag.js", "config.js", "viewer.js"))
-         and names.index("libs.js") == names.index(vname) + 1
+    c.ok(all(n in names for n in ("libs.js", "diag.js", "config.js", "viewer.js"))
          and names.index("diag.js") < names.index("libs.js") < names.index("config.js") < names.index("viewer.js"),
-         "index.html: libs.js right after the vendor/ tag (it writes the CDN copy when that did not run), before config.js and viewer.js")
+         "index.html: diag.js, then libs.js (it writes the CDN tag), before config.js and viewer.js")
     c.ok(not any("cdn.jsdelivr.net" in s for s in srcs), "index.html names no CDN script itself (libs.js writes the fallback)")
     c.ok("cdn.jsdelivr.net/npm/" in js["libs.js"] and "integrity=" in js["libs.js"] and 'crossorigin="anonymous"' in js["libs.js"],
          "libs.js: the CDN fallback carries the same SHA-384 (integrity, crossorigin)")
@@ -1070,7 +1073,7 @@ def check_libs(c: Checker):
         c.ok(not lines, f"{f}: no local / session storage: {lines[:2]}")
     w = js["lasso_worker.js"]
     c.ok("https://" not in "".join(re.findall(r"importScripts\([^)]*\)", w)) and "SODA_LIBS.umap" in w and "integrity: L.sri" in w,
-         "lasso_worker.js: umap-js from libs.js (vendor/ first, the CDN after), its SHA-384 checked with fetch() before importScripts")
+         "lasso_worker.js: umap-js from libs.js, its SHA-384 checked with fetch() before importScripts")
     v_index = re.search(r'libs\.js\?v=([\w.-]+)"', html)
     v_worker = re.search(r'importScripts\("libs\.js\?v=([\w.-]+)"\)', w)
     c.ok(bool(v_index and v_worker and v_index.group(1) == v_worker.group(1)),
@@ -1097,17 +1100,7 @@ def check_libs(c: Checker):
          "sw.js: deletes only this folder's soda-app: / soda-lib: / soda-data: caches, unregisters itself, answers no request")
     c.ok("navigator.serviceWorker.register" not in js["viewer.js"] and "r.update()" in js["viewer.js"],
          "viewer.js registers no service worker; it only asks an old one to update (to sw.js, which removes it)")
-    c.ok("el.dataset.sodaLib" in js["diag.js"], "diag.js: the vendor/ probe is not reported as an error")
-    gi = (REPO / ".gitignore").read_text(encoding="utf-8")
-    c.ok("web/SpatialViewer/vendor/" in gi.splitlines(), ".gitignore: web/SpatialViewer/vendor/ (the library files are not committed)")
-    prep = (APP / "prepare.py").read_text(encoding="utf-8")
-    c.ok('raw[:1] == ["vendor"]' in prep and "vendor.main(raw[1:])" in prep, "prepare.py vendor runs vendor.py")
-    # vendor.py: reads libs.js; --check on a folder without vendor/ says MISSING and exits 1 (downloads nothing)
-    with tempfile.TemporaryDirectory() as td:
-        p = subprocess.run([sys.executable, str(APP / "vendor.py"), "--check", "--dest", td], cwd=str(REPO),
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        c.ok(p.returncode == 1 and p.stdout.count("MISSING") == len(libs) and not (Path(td) / "vendor").exists(),
-             f"vendor.py --check on an empty folder: MISSING for each library, exit 1, nothing written ({p.returncode})")
+    c.ok(not (APP / "vendor.py").exists() and "vendor" not in js["libs.js"], "no vendor/ copy of the libraries: the CDN only")
 
 
 # ------------------------------------------------------------------ main
@@ -1196,7 +1189,7 @@ def main(argv=None) -> int:
     check_sharing(c, log_path)
     print("checks: your own results (ownres.js: a reader's CSV / TSV matched in the browser)")
     check_ownres(c, root, log_path)
-    print("checks: pinned libraries (libs.js, vendor.py) and sw.js removing the old offline use")
+    print("checks: pinned libraries (libs.js) and sw.js removing the old offline use")
     check_libs(c)
     timings["checks"] = time.time() - t0
 

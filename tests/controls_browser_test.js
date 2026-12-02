@@ -16,7 +16,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { sendFile, preflight } = require("./static_files");
+const { sendFile, preflight } = require("./test_data");
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const REPO = path.resolve(__dirname, "..");
@@ -160,7 +160,8 @@ async function run(B, browser, DATA, URL0) {
     await page.evaluate(() => document.getElementById("selChipClear").click());
     await page.waitForTimeout(400);
     ch = await chip();
-    check(moved && ch.pick === null && !ch.shown, `${B}: the chip's Show on slide frames the shape, its Clear selection unpicks it and the chip goes${what}`, { moved, ch });
+    check(moved && ch.pick === null && ch.shown && /^1 shape drawn$/.test(ch.txt) && ch.show === 1 && ch.clear === 0,
+      `${B}: the chip's Show on slide frames the shape, its Clear selection unpicks it; the chip then counts the drawn shapes (Show on slide, no Clear selection)${what}`, { moved, ch });
     if (noUmap) await page.evaluate(() => { const S = window.__spatialViewer.state; S.m.expr.find((x) => x.key === S.exprKey).umap = window.__umapWas; });
   }
 

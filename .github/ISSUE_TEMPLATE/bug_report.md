@@ -1,17 +1,22 @@
 ---
-name: Bug report
-about: Something does not work as the docs say
+name: Bug or question
+about: Something does not work as the docs say, or you want to know how to do something
 title: ""
-labels: bug
+labels: ""
 ---
 
 <!--
 Before you send this: do not paste sample IDs, patient information, passwords, or a link
 that carries a read pass (an Azure "?sv=...&sig=..." or an S3 pre-signed link). Anyone can
 read an issue once the repository is public.
+
+A question: check README.md, docs/PREPARING_DATA.md, docs/SHARE_YOUR_DATA.md and docs/ADVANCED.md
+first. Then fill in "What you want to do" and "Where", and delete the rest.
 -->
 
-**What happened**
+**What you want to do** (a question)
+
+**What happened** (a bug)
 
 <!-- One or two sentences. Paste the exact message, if there was one. -->
 

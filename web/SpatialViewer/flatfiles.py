@@ -41,10 +41,49 @@ def is_parquet(path) -> bool:
     return str(path).lower().endswith(".parquet")
 
 
+class TableError(SystemExit):
+    """A table that cannot be read: its message says which file and what to do."""
+
+
+def _short(e) -> str:
+    s = " ".join(str(e).split())
+    return s if len(s) <= 160 else s[:157] + "..."
+
+
+def bad_table(path: Path, e: Exception) -> TableError:
+    """The message for a table pyarrow could not parse: which file, which line, what to do."""
+    path, msg = Path(path), " ".join(str(e).split())
+    m = re.search(r"Expected (\d+) columns, got (\d+): (.*)$", msg)
+    where = ""
+    if m:
+        snippet = m.group(3)[:-4] if m.group(3).endswith(" ...") else m.group(3)
+        try:
+            op = gzip.open if path.name.lower().endswith(".gz") else open
+            with op(path, "rt", encoding="utf-8-sig", errors="replace") as f:
+                for i, line in enumerate(f, 1):
+                    if line.startswith(snippet[:200]):
+                        where = f"line {i:,}: {m.group(2)} of {m.group(1)} columns"
+                        break
+        except OSError:
+            pass
+        where = where or f"a line with {m.group(2)} of {m.group(1)} columns"
+    else:
+        c = re.search(r"In CSV column #(\d+): .*?(invalid value '[^']*')", msg)
+        if c:
+            try:
+                col = header(path)[int(c.group(1))]
+            except (IndexError, SystemExit):
+                col = f"#{c.group(1)}"
+            where = f"column {col}: {c.group(2)}"
+    return TableError(f"{path.name} could not be read ({where or _short(msg)}): it may be cut short. Copy it again.")
+
+
 def find_table(folder: Path, pattern: str, depth: int = 2, skip_dirs=()) -> Path | None:
     """First file whose name matches `pattern` (a regex for the part before .csv / .csv.gz /
-    .parquet, case-insensitive), looking in `folder` first and then up to `depth` folders down."""
-    rx = re.compile(rf"(?:{pattern})\.(?:parquet|csv\.gz|csv)$", re.I)
+    .parquet, case-insensitive), looking in `folder` first and then up to `depth` folders down.
+    Names are compared as detect.norm() has them (a copy mark such as " (1)" is ignored)."""
+    from detect import norm
+    rx = re.compile(rf"(?:{pattern})\.(?:parquet|csv)$", re.I)
     level = [Path(folder)]
     for _ in range(depth + 1):
         nxt = []
@@ -53,12 +92,13 @@ def find_table(folder: Path, pattern: str, depth: int = 2, skip_dirs=()) -> Path
                 entries = sorted(d.iterdir(), key=lambda p: p.name.lower())
             except OSError:
                 continue
-            hits = [p for p in entries if p.is_file() and rx.search(p.name)]
+            hits = [p for p in entries if p.is_file() and rx.search(norm(p.name))]
             if hits:
-                # parquet before csv.gz before csv when a folder holds several copies
+                # parquet before csv.gz before csv, and a name without a copy mark first, when a folder holds several
                 rank = {".parquet": 0, ".gz": 1, ".csv": 2}
-                return sorted(hits, key=lambda p: (rank.get(p.suffix.lower(), 3), p.name.lower()))[0]
-            nxt += [p for p in entries if p.is_dir() and p.name.lower() not in skip_dirs]
+                return sorted(hits, key=lambda p: (rank.get(p.suffix.lower(), 3), norm(p.name) != p.name.lower(),
+                                                   p.name.lower()))[0]
+            nxt += [p for p in entries if p.is_dir() and norm(p.name) not in skip_dirs]
         level = nxt
     return None
 
@@ -67,13 +107,18 @@ def header(path: Path) -> list[str]:
     """Column names. Empty names (the unnamed index column pandas writes) become "_c<i>", and a
     repeated name gets "_<i>" appended, so every column can be asked for by name."""
     path = Path(path)
-    if is_parquet(path):
-        import pyarrow.parquet as pq
-        names = list(pq.ParquetFile(str(path)).schema_arrow.names)
-    else:
-        op = gzip.open if path.name.lower().endswith(".gz") else open
-        with op(path, "rt", encoding="utf-8-sig", newline="") as f:
-            names = next(csv.reader(f), [])
+    try:
+        if is_parquet(path):
+            import pyarrow.parquet as pq
+            names = list(pq.ParquetFile(str(path)).schema_arrow.names)
+        else:
+            op = gzip.open if path.name.lower().endswith(".gz") else open
+            with op(path, "rt", encoding="utf-8-sig", newline="") as f:
+                names = next(csv.reader(f), [])
+    except (OSError, EOFError, ValueError, UnicodeDecodeError) as e:   # pyarrow's errors are ValueError / OSError
+        raise TableError(f"{path.name} could not be read ({_short(e)}): it may be cut short. Copy it again.")
+    if not names:
+        raise TableError(f"{path.name} is empty. Copy it again from the instrument's output.")
     out, seen = [], set()
     for i, n in enumerate(names):
         n = str(n).strip()
@@ -108,25 +153,28 @@ def batches(path: Path, ints=(), floats=(), strings=(), block_bytes: int = BLOCK
     types = {**{c: pa.int64() for c in ints}, **{c: pa.float64() for c in floats},
              **{c: pa.string() for c in strings}}
     cols = list(types)
-    if is_parquet(path):
-        import pyarrow.parquet as pq
-        pf = pq.ParquetFile(str(path))
-        schema = pa.schema([(c, types[c]) for c in cols])
-        for b in pf.iter_batches(batch_size=PARQUET_ROWS, columns=cols):
-            b = pa.RecordBatch.from_arrays([b.column(b.schema.get_field_index(c)) for c in cols], names=cols)
-            yield b.cast(schema) if b.schema != schema else b
-        return
-    import pyarrow.csv as pcsv
-    rd = pcsv.open_csv(str(path),
-                       read_options=pcsv.ReadOptions(column_names=header(path), skip_rows=1, block_size=block_bytes),
-                       convert_options=pcsv.ConvertOptions(include_columns=cols, column_types=types,
-                                                           strings_can_be_null=False))
     try:
-        for b in rd:
-            if b.num_rows:
-                yield b
-    finally:
-        rd.close()
+        if is_parquet(path):
+            import pyarrow.parquet as pq
+            pf = pq.ParquetFile(str(path))
+            schema = pa.schema([(c, types[c]) for c in cols])
+            for b in pf.iter_batches(batch_size=PARQUET_ROWS, columns=cols):
+                b = pa.RecordBatch.from_arrays([b.column(b.schema.get_field_index(c)) for c in cols], names=cols)
+                yield b.cast(schema) if b.schema != schema else b
+            return
+        import pyarrow.csv as pcsv
+        rd = pcsv.open_csv(str(path),
+                           read_options=pcsv.ReadOptions(column_names=header(path), skip_rows=1, block_size=block_bytes),
+                           convert_options=pcsv.ConvertOptions(include_columns=cols, column_types=types,
+                                                               strings_can_be_null=False))
+        try:
+            for b in rd:
+                if b.num_rows:
+                    yield b
+        finally:
+            rd.close()
+    except (pa.ArrowInvalid, pa.ArrowIOError, EOFError) as e:
+        raise bad_table(path, e) from None
 
 
 def col(batch, name: str) -> np.ndarray:
@@ -163,11 +211,19 @@ def read_count_matrix(path: Path, int_ids=(), str_ids=(), block_bytes: int = BLO
     column is a feature, except row-number columns left by a re-save. Read block by block, so
     the dense form of only one block is ever in memory."""
     import pyarrow as pa
-    from scipy import sparse
     path = Path(path)
     names = header(path)
     int_ids = [c for c in int_ids if c in names]
     str_ids = [c for c in str_ids if c in names]
+    try:
+        return _read_count_matrix(path, names, int_ids, str_ids, block_bytes)
+    except (pa.ArrowInvalid, pa.ArrowIOError, EOFError) as e:
+        raise bad_table(path, e) from None
+
+
+def _read_count_matrix(path, names, int_ids, str_ids, block_bytes):
+    import pyarrow as pa
+    from scipy import sparse
     ids = set(int_ids) | set(str_ids)
     feats = [n for n in names if n not in ids and not is_index_column(n)]
     types = {**{c: pa.int64() for c in int_ids}, **{c: pa.string() for c in str_ids},

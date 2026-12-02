@@ -66,10 +66,6 @@ GROUP_BY_KIND = {
     "omezarr": "Images",
 }
 
-# Files that must never be uploaded. Finding one inside the export folder stops the
-# script: it means something private was copied next to the data by mistake.
-NEVER_UPLOAD = {"sample_id_key.csv"}
-
 
 def group_for(manifest):
     kind = manifest.get("kind", "")
@@ -81,28 +77,10 @@ def group_for(manifest):
 def read_manifest(folder):
     path = os.path.join(folder, "manifest.json")
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
-
-
-def count_files(folder):
-    n = size = 0
-    for root, _dirs, files in os.walk(folder):
-        for name in files:
-            n += 1
-            try:
-                size += os.path.getsize(os.path.join(root, name))
-            except OSError:
-                pass
-    return n, size
-
-
-def find_private_files(root):
-    hits = []
-    for dirpath, _dirs, files in os.walk(root):
-        for name in files:
-            if name.lower() in NEVER_UPLOAD:
-                hits.append(os.path.join(dirpath, name))
-    return hits
+        m = json.load(f)
+    if not isinstance(m, dict):
+        raise ValueError("not a JSON object")
+    return m
 
 
 def looks_like_cache(folder):
@@ -113,18 +91,17 @@ def looks_like_cache(folder):
         return False
 
 
-def build(root, title=None, count=False, fresh=False, log=print):
+def build(root, title=None, log=print):
     root = os.path.abspath(root)
     if not os.path.isdir(root):
         raise SystemExit(f"[catalog] not a folder: {root}")
-
-    private = find_private_files(root)
-    if private:
-        raise SystemExit("[catalog] *** private file inside the export folder, remove it before uploading:\n  "
-                         + "\n  ".join(private))
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        raise SystemExit(f"[catalog] cannot read {root}. Check that you may open this folder.") from None
 
     found = {}
-    for name in sorted(os.listdir(root)):
+    for name in names:
         folder = os.path.join(root, name)
         if not os.path.isdir(folder) or not os.path.isfile(os.path.join(folder, "manifest.json")):
             continue
@@ -146,15 +123,18 @@ def build(root, title=None, count=False, fresh=False, log=print):
 
     path = os.path.join(root, CATALOG)
     old = {"datasets": []}
-    if os.path.isfile(path) and not fresh:
+    if os.path.isfile(path):
         try:
             # utf-8-sig: Notepad and PowerShell on Windows save JSON with a byte-order mark
             with open(path, encoding="utf-8-sig") as f:
                 old = json.load(f)
+            if not isinstance(old, dict) or not isinstance(old.get("datasets", []), list) \
+                    or not all(isinstance(e, dict) for e in old.get("datasets", [])):
+                raise ValueError('it must be {"datasets": [{"id": ...}, ...]}')
         except (OSError, ValueError) as e:
             # never overwrite it: it may hold labels someone typed by hand
             raise SystemExit(f"[catalog] *** {path} could not be read ({e}).\n"
-                             "  Fix the typo it points to, or run again with --fresh to replace it "
+                             "  Fix the typo it points to, or delete it and run again "
                              "(labels and groups typed into it are then lost).")
 
     entries = []
@@ -176,18 +156,9 @@ def build(root, title=None, count=False, fresh=False, log=print):
         entries.append({"id": did, "label": m.get("label") or did, "group": group_for(m), "kind": m.get("kind", "")})
         log(f"[catalog] added {did} ({entries[-1]['group']})")
 
-    if count:
-        total_n = total_b = 0
-        for e in entries:
-            n, b = count_files(os.path.join(root, e["id"]))
-            e["files"], e["bytes"] = n, b
-            total_n += n
-            total_b += b
-        log(f"[catalog] {total_n:,} files, {total_b / 1e9:.2f} GB to upload")
-    else:
-        for e in entries:              # counts from an earlier --count run would be stale now
-            e.pop("files", None)
-            e.pop("bytes", None)
+    for e in entries:                  # counts an older catalog.py wrote would be stale now
+        e.pop("files", None)
+        e.pop("bytes", None)
 
     out = {"soda": FORMAT_VERSION}
     t = title if title is not None else old.get("title")
@@ -202,9 +173,12 @@ def build(root, title=None, count=False, fresh=False, log=print):
             "the page will open the first dataset instead")
     out["datasets"] = entries
     out["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(out, f, indent=1, ensure_ascii=False)
-        f.write("\n")
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=1, ensure_ascii=False)
+            f.write("\n")
+    except PermissionError:
+        raise SystemExit(f"[catalog] cannot write to {root}. Choose another folder.") from None
     log(f"[catalog] wrote {path} ({len(entries)} dataset(s))")
     return out
 
@@ -213,10 +187,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("root", help="the export folder (the one holding one folder per dataset)")
     ap.add_argument("--title", help="a name for the whole collection, shown as the page title")
-    ap.add_argument("--count", action="store_true", help="also count files and bytes per dataset (slow on network drives)")
-    ap.add_argument("--fresh", action="store_true", help="ignore an existing datasets.json instead of keeping its edits")
     a = ap.parse_args(argv)
-    build(a.root, a.title, a.count, a.fresh)
+    build(a.root, a.title)
 
 
 if __name__ == "__main__":

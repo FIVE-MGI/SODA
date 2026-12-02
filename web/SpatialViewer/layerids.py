@@ -7,11 +7,8 @@
 and the layer's manifest entry gets `"ids": {"file": "ids.txt.gz", "n": rows, "bytes": size of the file,
 "column": "barcode" | "cell_id"}`. Without that entry the export has no id list.
 
-On by default: `prepare.py export` (and batch.py, the notebook and the desktop app, which run it) writes the
-lists; `--no-ids` leaves them out. `prepare.py ids --id X --out <cache> --dest <export root>` adds them to an
-export made without them (it reads the barcodes from the prepare cache, writes the files and updates
-manifest.json; nothing else changes). `--ids` is still accepted: it asks for the lists explicitly, which makes
-a failed check stop the export (below). The data owner decides what is published: the check below catches
+On by default: `prepare.py export` (and batch.py and the notebook, which run it) writes the
+lists; `--no-ids` leaves them out. The data owner decides what is published: the check below catches
 the usual mistakes, it does not make an id list safe to publish.
 
 The ids go into the folder that gets published, so one check comes before anything is written, for every
@@ -22,22 +19,18 @@ rewritten or stripped here: fix the input, or use --no-ids. A platform with no f
 SpatialData table's obs names, ...) has no such check: its ids pass when they hold no line break or control
 character (one id per line must stay one row).
 
-What a failed check does depends on how the lists were asked for:
-  - by default (no flag): that layer's list is left out with a *** message, and the export goes on (other
-    layers keep theirs);
-  - explicitly (`--ids`, or `prepare.py ids`): the whole dataset is refused and nothing is written at all.
-A message names the layer, the platform, the reason and how many ids failed; it never prints an id (the log
-of a run would otherwise carry the very IDs it left out).
+A layer whose ids fail the check has its list left out with a *** message, and the export goes on (other
+layers keep theirs). The message names the layer, the platform, the reason and how many ids failed; it never
+prints an id (the log of a run would otherwise carry the very IDs it left out).
 
 GeoMx ROI layers (their row names carry slide and sample names) and protein grid layers (squares have no
 id) get none.
 
-Size: gzip of the text. Measured on the smoke-test demo data, see docs/DATA_FORMAT.md.
+Size: gzip of the text.
 """
 from __future__ import annotations
 
 import gzip
-import json
 import re
 from pathlib import Path
 
@@ -106,16 +99,6 @@ def problem(ids: list[str], platform: str | None) -> tuple[str, str] | None:
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
 
 
-def check_ids(ids: list[str], platform: str | None, key: str) -> None:
-    """Refuse (SystemExit) unless the list passes the check: the lists were asked for explicitly (--ids,
-    prepare.py ids). The message names the layer and counts; it never contains an id."""
-    why = problem(ids, platform)
-    if why is None:
-        return
-    raise SystemExit(f"[ids] REFUSING to write {key}/{FILE}: {why[1]}. Nothing was written. Without --ids the "
-                     f"export leaves this list out and goes on; --no-ids writes no id list; or fix the ids at the source.")
-
-
 def skip_message(key: str, platform: str | None, why: tuple[str, str]) -> str:
     """The line logged when a default export leaves a layer's list out (never an id): a *** line, which the
     notebook and batch.py flag for reading."""
@@ -135,11 +118,9 @@ def layer_ids(er, ds_dir: Path | None = None, log=print) -> list[str] | None:
     return [b for b, keep in zip(bcs, on.tolist()) if keep]
 
 
-def plan(ds_dir: Path, m: dict, log=print, strict: bool = True) -> dict:
+def plan(ds_dir: Path, m: dict, log=print) -> dict:
     """Read and check the ids of every layer that gets a list, before anything is written: {key: ids}.
-    strict (--ids, prepare.py ids): one refused layer stops the whole dataset (SystemExit), so no partial set of
-    lists is published. Not strict (the default export): a layer that fails is left out with a message
-    (skip_message) and the others keep theirs."""
+    A layer that fails is left out with a message (skip_message) and the others keep theirs."""
     from expr import ExprReader
     out = {}
     for layer in m.get("expr", []):
@@ -154,13 +135,10 @@ def plan(ds_dir: Path, m: dict, log=print, strict: bool = True) -> dict:
         if ids is None:
             continue
         platform = platform_of(m.get("kind"), layer)
-        if strict:
-            check_ids(ids, platform, key)
-        else:
-            why = problem(ids, platform)
-            if why is not None:
-                log(skip_message(key, platform, why))
-                continue
+        why = problem(ids, platform)
+        if why is not None:
+            log(skip_message(key, platform, why))
+            continue
         out[key] = ids
     return out
 
@@ -179,32 +157,3 @@ def write_ids(ids: list[str], d: Path, layer: dict, log=print) -> dict:
     log(f"[ids] {key}: {n:,} {column_for(layer)}s, {len(data) / 1e3:.1f} kB ({len(data) / max(n, 1):.2f} bytes per row; "
         f"{len(txt.encode('utf-8')) / max(n, 1):.1f} as plain text)")
     return {"file": FILE, "n": n, "bytes": len(data), "column": column_for(layer)}
-
-
-def add_to_export(ds_dir: Path, dest: Path, log=print) -> dict:
-    """`prepare.py ids`: write the id lists of every layer into an existing export and name them in its manifest."""
-    ds_dir = Path(ds_dir)
-    m = json.load(open(ds_dir / "manifest.json", encoding="utf-8"))
-    out = Path(dest) / m["id"]
-    mp = out / "manifest.json"
-    if not mp.exists():
-        raise SystemExit(f"[ids] no export at {out}: run prepare.py export first")
-    sm = json.load(open(mp, encoding="utf-8"))
-    planned = plan(ds_dir, m, log=log)                   # every check first: a refusal writes nothing
-    for key, ids in planned.items():
-        p = out / "expr" / key / "positions.bin"
-        if not p.exists():
-            raise SystemExit(f"[ids] {key}: the export has no positions.bin for this layer")
-        if p.stat().st_size // 8 != len(ids):
-            raise SystemExit(f"[ids] {key}: the cache has {len(ids):,} rows, the export's positions.bin "
-                             f"{p.stat().st_size // 8:,}: this export was made from another cache. Nothing was written.")
-    done = {}
-    for layer in sm.get("expr", []):
-        key = layer.get("key")
-        if key in planned:
-            layer["ids"] = done[key] = write_ids(planned[key], out / "expr" / key, layer, log=log)
-    tmp = mp.with_suffix(".json.part")
-    tmp.write_text(json.dumps(sm, indent=1), encoding="utf-8")
-    tmp.replace(mp)
-    log(f"[ids] {m['id']}: id lists for {', '.join(done) or 'no layer'} -> {out}")
-    return done

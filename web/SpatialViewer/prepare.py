@@ -8,9 +8,6 @@ r"""Build the viewer cache for one dataset.
            [--options options.json] [--jobs 1] [--rebuild] [--only id1,id2] [--dry-run]
            (auto + export for every dataset folder, each in its own process; skips what is not certain or
             already exported, then catalog.py; writes a log table. batch.py)
-    python prepare.py vendor [--check] [--from <folder>] [--dest <folder>]
-           (deck.gl and umap-js into vendor/ next to index.html, checked against their pinned SHA-384, so
-            the page needs no CDN; vendor.py)
 
     python prepare.py akoya  --src <folder of NN_Marker_Sample_gray.tif> --id sample1 --out <cache folder>
     python prepare.py tiff   --src <stack.tif|qptiff|ome.tif>            --id x        --out <cache folder>
@@ -34,15 +31,12 @@ r"""Build the viewer cache for one dataset.
            (standard formats: an OME-Zarr image; a spatial AnnData (obsm['spatial'], uns['spatial'] image,
             obs clusterings); a SpatialData store (images, tables on shapes, points). stdformats.py)
 
-Common options: --label, --pixel-size (µm/px), --tile, --geojson "Label=path" (repeatable),
---rgb-split (keep RGB files as three channels instead of max-projecting).
+Common options: --label, --pixel-size (µm/px), --geojson "Label=path" (repeatable).
 The result is <out>/<id>/ with image.zarr, expr/, overlays/ and manifest.json;
 the server just scans <out> for manifest.json files.
 
     python prepare.py export --id sample1 --out <cache folder> --dest <static folder> [--fmt jpg]
            [--user-layer 008um --user-umap umap.csv --user-obs clusters.csv | --user-h5ad analysis.h5ad]
-    python prepare.py userclusters --id sample1 --out <cache folder> --dest <static folder> --user-layer 008um ...
-    python prepare.py ids --id sample1 --out <cache folder> --dest <static folder>
     python prepare.py outlines --id x1 --out <cache folder> [--dest <static folder>] [--boundaries cells.geojson --nuclei nuclei.geojson]
            (cell outlines for a dataset that is already prepared: from the platform's own files, or your own; cellshapes.py)
 
@@ -52,8 +46,7 @@ a UMAP, Leiden clusters and suggested names (--grid-um N to change the square si
 --markers picks the marker list, default markers/protein_generic.json for protein and
 markers/rna_generic.json for Visium genes; tissue-specific lists such as markers/nerve.json,
 markers/brain.json and markers/akoya_nerve.json are passed with --markers). The --user-* options attach the lab's own
-UMAP and clusterings (Seurat / scanpy, matched by barcode) to one spatial layer (userclusters.py);
-`userclusters` does the same on an existing export without re-running it.
+UMAP and clusterings (Seurat / scanpy, matched by barcode) to one spatial layer (userclusters.py).
 
 Gene files: by default each expression layer's (and the molecules', and an RNA-seq set's) per-gene
 arrays are written as a few packs of about 64 MB that the viewer reads with HTTP Range requests
@@ -61,8 +54,7 @@ arrays are written as a few packs of about 64 MB that the viewer reads with HTTP
 Barcodes / cell ids: export writes each layer's barcodes / cell ids by default (expr/<key>/ids.txt.gz, for the
 viewer's "Save barcodes"), as Loupe Browser and Xenium Explorer keep them. Each list must fit its platform's id
 format where layerids.py knows one, else that layer's list is left out with a message and the export goes on. --no-ids
-writes none; --ids asks for them explicitly, so a failed check stops the export instead. You decide what you
-publish. `ids` adds the lists to an existing export (layerids.py).
+writes none. You decide what you publish.
 """
 from __future__ import annotations
 
@@ -79,45 +71,28 @@ import threadcap                                   # first: caps the BLAS / Open
 threadcap.apply(threadcap.from_argv(sys.argv))     # --threads N, else SODA_THREADS, else min(8, usable CPUs)
 
 # The image and expression stores use the zarr 2 API (create_dataset ...), so zarr, tifffile and numcodecs are
-# held on the zarr-2 line (requirements.txt; tools/check_install.py checks the same). With zarr 3 the first
-# image would stop with "'Group' object has no attribute 'create_dataset'": say what is wrong instead.
-VERSION_RULES = (("zarr", (3,), "zarr 2 (2.18 or newer, below 3)"),
-                 ("tifffile", (2025,), "tifffile older than 2025 (2024.x)"),
-                 ("numcodecs", (0, 16), "numcodecs older than 0.16"))
-
-
-def _version_tuple(v: str) -> tuple:
-    return tuple(int(x) for x in re.findall(r"\d+", str(v))[:3])
-
-
-def check_versions() -> list[str]:
-    """One line per package that is missing or on the wrong side of VERSION_RULES; [] when all is well."""
-    import importlib
-    problems = []
-    for module, too_new, need in VERSION_RULES:
-        try:
-            v = getattr(importlib.import_module(module), "__version__", "")
-        except Exception as e:                         # ImportError, or a broken binary
-            problems.append(f"{module} does not load ({type(e).__name__}: {e}); SODA needs {need}")
-            continue
-        if v and _version_tuple(v) >= too_new:
-            problems.append(f"{module} {v} is installed; SODA needs {need}")
-    return problems
-
-
-_problems = check_versions()
+# held on the zarr-2 line (requirements.txt). With zarr 3 the first image would stop with "'Group' object has no
+# attribute 'create_dataset'": say what is wrong instead. The rules are tools/check_install.py's.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+try:
+    from check_install import check as _check_install
+except ImportError:                                # a copy of web/SpatialViewer without tools/: no check
+    _check_install = None
+finally:
+    sys.path.pop(0)
+_problems = _check_install(("zarr", "tifffile", "numcodecs")) if _check_install else []
 if _problems:
     sys.exit("SODA cannot run with this Python's packages:\n" + "".join(f"  - {p}\n" for p in _problems)
              + f"This Python ({sys.executable}) is not SODA's own environment. Run the installer "
                f"(install.ps1 on Windows, install.sh on Mac / Linux) and use the soda-env it makes "
                f"(soda-env\\Scripts\\python on Windows, soda-env/bin/python on Mac / Linux; in the notebook, "
-               f"the soda-env kernel), or use the SODA desktop app.")
+               f"the soda-env kernel).")
 
 import cellshapes
 import pyramid
 import stereoseq
 import userclusters
-from expr import build_cell_layer, build_expr, find_visium_layers
+from expr import build_expr, find_visium_layers
 
 
 def log(*a):
@@ -285,21 +260,20 @@ def run_auto(args, extra):
 
 
 def main(argv=None):
+    for s_ in (sys.stdout, sys.stderr):            # non-ASCII paths in a redirected log: never a crash
+        try:
+            s_.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     raw = sys.argv[1:] if argv is None else list(argv)
     if raw[:1] == ["batch"]:                       # a whole folder of datasets: batch.py, its own options
         import batch
         raise SystemExit(batch.main(raw[1:]))
-    if raw[:1] == ["vendor"]:                      # the page's libraries into vendor/: vendor.py, its own options
-        import vendor
-        raise SystemExit(vendor.main(raw[1:]))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="kind", required=True)
     sub.add_parser("batch", add_help=False,
                    help="prepare and export every dataset folder under --src, each in its own process, with a log "
                         "of any that fail (batch.py; `prepare.py batch -h` lists its options)")
-    sub.add_parser("vendor", add_help=False,
-                   help="put deck.gl and umap-js in vendor/ next to index.html, checked against their pinned hashes, "
-                        "so the page needs no CDN (vendor.py; `prepare.py vendor -h` lists its options)")
     dt = sub.add_parser("detect", allow_abbrev=False,
                         help="say what kind of dataset a folder (or file) holds, how sure that is, what was "
                              "found and what is missing; nothing is written (detect.py)")
@@ -326,9 +300,7 @@ def main(argv=None):
         p.add_argument("--out", required=True, help="cache root folder")
         p.add_argument("--label")
         p.add_argument("--pixel-size", type=float, help="µm per full-res pixel (scale bar)")
-        p.add_argument("--tile", type=int, default=pyramid.TILE)
         p.add_argument("--geojson", action="append", help='"Label=path.geojson" overlay in image pixel coords')
-        p.add_argument("--rgb-split", action="store_true", help="RGB files -> three channels")
 
     a = sub.add_parser("akoya", help="folder of per-marker TIFFs")
     a.add_argument("--src", required=True)
@@ -347,7 +319,6 @@ def main(argv=None):
     e.add_argument("--dest", required=True, help="folder to write <dest>/<id>/ into (then upload it)")
     e.add_argument("--fmt", choices=["jpg", "png"], default="jpg",
                    help="image tiles: jpg (default, several times smaller) or png (lossless)")
-    e.add_argument("--workers", type=int, default=8)
     e.add_argument("--markers", help="marker-list JSON for suggested cluster names. Default by what the dataset "
                                      "holds: markers/rna_generic.json (genes) for Visium / RNA layers, "
                                      "markers/protein_generic.json (\"modality\": \"protein\") for the grid layer "
@@ -358,40 +329,13 @@ def main(argv=None):
                         "whose marker means become a 'protein' expression layer with a UMAP and clusters "
                         "(protgrid.py). Default 16 (as the Visium HD 16 µm bins); 8 is about 4x the squares and "
                         "files. 0 = no grid layer. Needs the dataset's pixel size.")
-    e.add_argument("--tissue-smooth-um", type=float, default=100.0,
-                   help="grid layer: the tissue mask thresholds the DAPI square means after a moving average "
-                        "over this many µm (default 100 = 7x7 squares of 16 µm); 0 = threshold the raw means "
-                        "(keeps only nucleus-dense squares).")
-    e.add_argument("--umap-sample", type=int, default=None,
-                   help="grid layer: above this many tissue squares the section UMAP is fitted on a seeded random "
-                        "sample of this size and the other squares are placed into it (default 200000; 0 = always "
-                        "fit on every square, slower on big slides).")
-    e.add_argument("--no-celltypes", action="store_true", help="skip the suggested cell types")
     e.add_argument("--no-umap", action="store_true", help="skip the whole-section UMAP + Leiden clusters (and so the cell types)")
-    e.add_argument("--no-hvg", action="store_true", help="skip the gene chunks the circle -> UMAP tool reads")
-    idg = e.add_mutually_exclusive_group()
-    idg.add_argument("--no-ids", action="store_true",
-                     help="write no barcode / cell id list. By default each layer's ids go to expr/<key>/ids.txt.gz so the "
-                          "viewer can save the bins or cells inside drawn shapes with them; a layer whose ids do not fit "
-                          "a known platform's id format is left out with a message (layerids.py). "
-                          "You decide what you publish")
-    idg.add_argument("--ids", action="store_true",
-                     help="ask for the barcode / cell id lists explicitly (they are written anyway): then each id must "
-                          "fully match a known platform's id format, else nothing is "
-                          "written and the export stops (layerids.py)")
+    e.add_argument("--no-ids", action="store_true",
+                   help="write no barcode / cell id list. By default each layer's ids go to expr/<key>/ids.txt.gz so the "
+                        "viewer can save the bins or cells inside drawn shapes with them; a layer whose ids do not fit "
+                        "a known platform's id format is left out with a message (layerids.py). "
+                        "You decide what you publish")
     userclusters.add_args(e)
-    uc = sub.add_parser("userclusters", help="add your own UMAP / clusters (Seurat, scanpy) to a layer of an existing export")
-    uc.add_argument("--id", required=True)
-    uc.add_argument("--out", required=True, help="cache root that prepare wrote into")
-    uc.add_argument("--dest", required=True, help="export root holding <dest>/<id>/")
-    uc.add_argument("--markers", help="marker list for the suggested names (default: the one the export used)")
-    uc.add_argument("--no-celltypes", action="store_true", help="skip the suggested cell types")
-    userclusters.add_args(uc)
-    ids = sub.add_parser("ids", help="add each layer's barcodes / cell ids to an existing export (as export --ids: "
-                                     "a failed check writes nothing)")
-    ids.add_argument("--id", required=True)
-    ids.add_argument("--out", required=True, help="cache root that prepare wrote into")
-    ids.add_argument("--dest", required=True, help="export root holding <dest>/<id>/")
     ol = sub.add_parser("outlines", help="add cell outlines (segmentation boundaries) to a dataset that is already prepared, "
                                          "and to its export: from the platform's own files or from your own (cellshapes.py)")
     cellshapes.add_args(ol)
@@ -405,8 +349,6 @@ def main(argv=None):
     r.add_argument("--umap", help="CSV: barcode, UMAP1, UMAP2 (with --mtx)")
     r.add_argument("--obs", action="append", default=[], help="CSV: barcode, column... (repeatable, with --mtx)")
     r.add_argument("--tmp", help="local folder for the temporary gene-major arrays of big files (needs ~8 bytes per non-zero)")
-    i = sub.add_parser("inspect", help="print channels / levels / dtype of a TIFF or qptiff without building")
-    i.add_argument("--src", required=True)
     x = sub.add_parser("xenium", help="Xenium output folder: morphology_focus stains (else a "
                                       "transcript / cell density background), cells (cells.csv.gz + "
                                       "cell_feature_matrix) as a 'cells' expression layer, transcripts as the "
@@ -507,47 +449,14 @@ def main(argv=None):
     if args.kind == "export":
         from export import export_static
         log(f"[export] {threadcap.describe()}")
-        export_static(Path(args.out) / args.id, Path(args.dest), fmt=args.fmt, workers=args.workers, log=log,
-                      hvg=not args.no_hvg, umap=not args.no_umap,
-                      celltypes=not (args.no_celltypes or args.no_umap), markers=Path(args.markers) if args.markers else None,
-                      grid_um=args.grid_um, tissue_smooth_um=args.tissue_smooth_um, umap_sample=args.umap_sample,
-                      user_clusters=userclusters.specs_from_args(args),
-                      write_ids=not args.no_ids, ids_strict=args.ids)
-
-        return
-
-    if args.kind == "ids":
-        import layerids
-        layerids.add_to_export(Path(args.out) / args.id, Path(args.dest), log=log)
-        return
-
-    if args.kind == "userclusters":
-        specs = userclusters.specs_from_args(args)
-        if not specs:
-            sys.exit("userclusters needs --user-layer and --user-umap / --user-obs / --user-h5ad")
-        userclusters.apply_to_export(Path(args.out) / args.id, Path(args.dest), specs,
-                                     markers=Path(args.markers) if args.markers else None,
-                                     celltypes=not args.no_celltypes, log=log)
+        export_static(Path(args.out) / args.id, Path(args.dest), fmt=args.fmt, log=log, umap=not args.no_umap,
+                      celltypes=not args.no_umap, markers=Path(args.markers) if args.markers else None,
+                      grid_um=args.grid_um, user_clusters=userclusters.specs_from_args(args),
+                      write_ids=not args.no_ids)
         return
 
     if args.kind == "outlines":
         cellshapes.run(args, log=log)
-        return
-
-    if args.kind == "inspect":
-        import tifffile
-        with tifffile.TiffFile(args.src) as tf:
-            s0 = tf.series[0]
-            print(f"file: {args.src}")
-            print(f"  bigtiff={tf.is_bigtiff} qpi={getattr(tf, 'is_qpi', None)} ome={tf.is_ome} series={len(tf.series)}")
-            print(f"  series[0]: axes={s0.axes} shape={s0.shape} dtype={s0.dtype} levels={len(s0.levels)}")
-            for L, lv in enumerate(s0.levels[:10]):
-                print(f"    level {L}: {lv.shape}")
-            pg = s0.pages[0]
-            print(f"  page0: tiled={pg.is_tiled} tile={pg.tilewidth}x{pg.tilelength} compression={pg.compression.name}")
-        src = pyramid.TiffStackSource(Path(args.src), rgb_split=True)
-        print(f"  channels ({src.nchannels}): " + ", ".join(src.names))
-        src.close()
         return
 
     if args.kind == "geomx":
@@ -556,6 +465,10 @@ def main(argv=None):
         return
 
     ds_dir = Path(args.out) / args.id
+    n_path = len(str(ds_dir.resolve()))
+    if sys.platform == "win32" and n_path > 180:    # the zarr files inside would pass Windows' 260 characters
+        sys.exit(f"[prepare] the cache folder path is too long ({n_path} characters, at most 180): "
+                 f"use a shorter cache folder (--out) or id (--id).")
     made_dir = not ds_dir.exists()
     ds_dir.mkdir(parents=True, exist_ok=True)
     drop_manifest(ds_dir)                         # image.zarr etc. are rewritten: the old manifest is no longer true
@@ -570,7 +483,7 @@ def main(argv=None):
         if not files:
             sys.exit(f"no TIFFs in {args.src}")
         log(f"[akoya] {len(files)} markers: " + ", ".join(n for n, _ in files))
-        src = pyramid.TiffFileSource(files, rgb_split=args.rgb_split)
+        src = pyramid.TiffFileSource(files)
         manifest["source"] = {"folder": str(args.src), "files": [str(p) for _, p in files]}
     elif args.kind == "xenium":
         try:
@@ -642,7 +555,7 @@ def main(argv=None):
                 ds_dir.rmdir()                                             # refused before anything was written
             raise
     try:
-        manifest["image"] = pyramid.build_image(src, ds_dir, tile=args.tile, log=log,
+        manifest["image"] = pyramid.build_image(src, ds_dir, log=log,
                                                 colors=getattr(plat, "colors", None))
     finally:
         src.close()

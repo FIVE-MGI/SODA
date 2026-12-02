@@ -218,7 +218,6 @@ def orient(start, xy, area):
     rev = area < 0
     if not rev.any():
         return xy
-    cnt = np.diff(start)
     ring = _ring_of(start)
     i = np.arange(len(xy))
     return xy[np.where(rev[ring], start[:-1][ring] + start[1:][ring] - 1 - i, i)]
@@ -715,7 +714,6 @@ def _prepare(s: ShapeSet, xy_cache, barcodes, um: float, tol_um: float, chunk_px
     cnt = np.diff(start)
     # degenerate, absurdly large, and crumbs of a cell in several parts
     bad = (cnt < 3) | ~(area > 0)
-    ring = _ring_of(start)
     ext = np.zeros(len(cnt))
     if len(xy):
         nz = cnt > 0
@@ -778,7 +776,7 @@ def _prepare(s: ShapeSet, xy_cache, barcodes, um: float, tol_um: float, chunk_px
 
 def _write_tiles(d: Path, P: dict, chunk_px: int, complete: bool) -> dict:
     """Tiles + what index.json says about them."""
-    rows, start, xy, pos, n_rows = P["rows"], P["start"], P["xy"], P["pos"], P["n_rows"]
+    rows, start, xy, pos = P["rows"], P["start"], P["xy"], P["pos"]
     cnt = np.diff(start)
     e_row, e_cnt, e_start = rows, cnt, start[:-1]
     if complete:
@@ -937,13 +935,29 @@ def manifest_layers(layers: list, done: dict) -> list:
 
 
 # ------------------------------------------------------------------------- platform glue
+def _never_stops(read):
+    """A platform's outline reader: a file it cannot read (cut short, corrupt) skips the outlines with a
+    warning, and the cells are drawn as dots; it never stops the import."""
+    import functools
+
+    @functools.wraps(read)
+    def safe(*a, **kw):
+        try:
+            return read(*a, **kw)
+        except (ValueError, KeyError, OSError, IndexError, EOFError, SystemExit) as e:   # pyarrow errors included
+            msg = " ".join(str(e).split())[:200]
+            kw.get("log", print)(f"[outlines] WARNING the outline file could not be read ({type(e).__name__}: {msg}); "
+                                 f"outlines skipped, cells are drawn as dots")
+            return []
+    return safe
+
+
 def _first(folder: Path, *names):
-    for n in names:
-        if (Path(folder) / n).exists():
-            return Path(folder) / n
-    return None
+    from detect import find_name
+    return find_name(folder, *names)
 
 
+@_never_stops
 def xenium_sets(folder: Path, pixel_size_um: float, log=print) -> list:
     """cell_boundaries / nucleus_boundaries (.parquet, .csv.gz, .csv) of a Xenium output folder,
     else cells.zarr.zip. Xenium's µm frame starts at the image's top-left corner: pixel = µm /
@@ -1000,6 +1014,7 @@ def merscope_find(inp: dict):
     return None
 
 
+@_never_stops
 def merscope_sets(inp: dict, frame, z=None, log=print) -> list:
     """Cell boundaries of a MERSCOPE region in µm, through the same micron -> mosaic pixel
     transform as the centroids (`frame.to_px`)."""
@@ -1021,6 +1036,7 @@ def merscope_sets(inp: dict, frame, z=None, log=print) -> list:
     return [ShapeSet("cell", start, np.column_stack([px, py]), ids=ids, source=source, info=info)]
 
 
+@_never_stops
 def stereoseq_sets(path, file_offset, offset, image_scale: float, log=print) -> list:
     """cellBin/cellBorder of a cell bin GEF. A border point is a DNB, placed like the cell itself:
     (cell + offset in the border + file offset + 0.5 - image offset) x image pixels per DNB.
@@ -1037,6 +1053,7 @@ def stereoseq_sets(path, file_offset, offset, image_scale: float, log=print) -> 
                      info={"note": "border points are DNB centres: the outline runs through the outermost DNBs of the cell"})]
 
 
+@_never_stops
 def cosmx_sets(P, cells: dict, log=print) -> list:
     """CosMx outlines: the *polygons file of newer exports when there is one, else traced from
     the CellLabels images. `P` is cosmx.plan()'s Plan (the FOV frame and the mosaic), `cells`

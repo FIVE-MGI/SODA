@@ -26,7 +26,7 @@ const COUNTS_SAMPLE = 200000;
 /** Python str.strip() / str.lower() for the ASCII-ish names involved. */
 export const pyStrip = (s) => String(s).replace(/^[\s\u0085 ]+|[\s\u0085 ]+$/g, '');
 export const isControl = (name) => { const s = pyStrip(name).toLowerCase(); return CONTROL_PREFIXES.some((p) => s.startsWith(p)); };
-/** No sample-ID screening here (deid is not ported, docs/DECISIONS.md): names pass through. */
+/** A name as it is logged: it passes through unchanged. */
 export const logName = (n) => String(n);
 
 /** Gene names made unique the way scanpy's var_names_make_unique does (A, A-1, A-2). */
