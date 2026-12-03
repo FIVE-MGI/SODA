@@ -1,6 +1,6 @@
 // Compare side by side: a second SODA window on another dataset, linked to this one.
 //
-// "Open beside" (Share tab, and the Compare button in the top bar) opens another SODA window, sized
+// "Open beside" (Share tab) opens another SODA window, sized
 // to the right half of the screen, on the dataset picked. The windows opened from one another form
 // a GROUP (up to MAX_WINDOWS). While "Link views" is on, the window you move leads and the others
 // follow to the same place in real-world units:
@@ -30,7 +30,7 @@
 // of windows in the group, and a group holds at most MAX_WINDOWS.
 //
 // Phones and tablets (a finger for a pointer), and browsers without BroadcastChannel: "Open in a new
-// tab", no linking (the top-bar button is hidden there: compare.css).
+// tab", no linking.
 /* exported SodaCompare */
 (function () {
   "use strict";
@@ -414,7 +414,7 @@
     end({ sas: t.sas, base: t.base, expires: t.expires });
   }
 
-  // ---- the section and the top-bar button -------------------------------------------------------------------
+  // ---- the section -------------------------------------------------------------------------------------------
   function build() {
     const sec = document.createElement("section");
     sec.className = "panel"; sec.id = "panelCompare"; sec.dataset.tab = "share";
@@ -449,19 +449,6 @@
     if (window.SodaDatasetPicker) {
       picker = window.SodaDatasetPicker.create({ host: $("cmpPicker"), labelledBy: "cmpOpenLabel", onPick: (id) => { resetPicker(); openBeside(id); } });
       resetPicker();
-    }
-    // the top bar: one button that brings this section up; it says so while windows are linked
-    const bar = $("topBar"), fit = $("btnFit");
-    if (bar) {
-      const b = document.createElement("button");
-      b.id = "btnCompare"; b.type = "button"; b.className = "cmp-top"; b.textContent = "Compare";
-      b.title = "Open another dataset beside this one, and link the two views";
-      b.onclick = () => {
-        if (window.SodaLayout) window.SodaLayout.show("panelCompare");
-        const pb = $("cmpPicker") && $("cmpPicker").querySelector(".dsp-btn");
-        if (pb) requestAnimationFrame(() => pb.focus());
-      };
-      if (fit && fit.parentElement === bar) fit.before(b); else bar.appendChild(b);
     }
     paint();
   }
@@ -518,11 +505,6 @@
     for (const id of ["cmpAlign", "cmpCentre"]) if ($(id).disabled !== !n) $(id).disabled = !n;
     set($("cmpState"), stateText());
     set($("cmpMsg"), [note, missing.length && linked ? `Not in this dataset: ${missing.join(", ")}.` : ""].filter(Boolean).join(" "));
-    const b = $("btnCompare");
-    if (b) {
-      set(b, n && linked ? `Linked · ${n + 1}` : "Compare");
-      b.classList.toggle("on", n > 0 && linked);
-    }
   }
 
   // ---- start ------------------------------------------------------------------------------------------------

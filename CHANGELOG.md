@@ -2,6 +2,10 @@
 
 What is in each version of SODA, in plain words. The details are in the [docs](README.md#more).
 
+## Unreleased
+
+- No **Compare** button in the top bar. Compare side by side is in the Share tab.
+
 ## 0.11.1 (2 December 2026): tidier pages
 
 - Prepare tab: the left panel no longer repeats the page; it keeps the browser note, the progress

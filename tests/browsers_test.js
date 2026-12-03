@@ -17,8 +17,8 @@
 //             plot's PNG; the QC filter; Save image at 1x, 2x and 4x (the
 //             PNG's size read from the file); Copy link to this view, and that link opened in a new tab
 //             (same dataset, layer, genes, mode and camera).
-//   compare   Compare side by side (compare.js) on ?data=<folder>/ with a datasets.json: the Compare button in
-//             the top bar beside Fit, a second dataset opened in a linked window (both draw, both join the group,
+//   compare   Compare side by side (compare.js) on ?data=<folder>/ with a datasets.json: no Compare button in
+//             the top bar (the Share tab is the way in), a second dataset opened in a linked window (both draw, both join the group,
 //             they split the tile cache: ~512 MB each), Link views moves the other window to the same place in µm
 //             at the same scale (A to B and B to A), a gene added in one follows into the other (or the other
 //             says it does not have it), and closing the second window leaves the first alone with the whole cache.
@@ -32,8 +32,7 @@
 //             picture (map, name and legend) fits the phone's limit, and the largest one saved at that size;
 //             WebKit compared with Chromium by pixels. firefox-phone: the same 375 x 812 window without touch
 //             (clicked, not tapped); the touch-only checks (the page sees a touch screen, the phone's Save image
-//             limits) are left out there and the page is checked to use the desktop limits instead. The Compare button
-//             is not shown on a phone (no linked windows there).
+//             limits) are left out there and the page is checked to use the desktop limits instead.
 //
 //   node tests/browsers_test.js                         (the public exports: SODA_TEST_DATA or --data-root, see tests/test_data.js)
 //   node tests/browsers_test.js --only webkit,msedge --shots <dir> --data-root <url or folder> --ports 8892,8893 (default: free ports)
@@ -826,17 +825,15 @@ async function compare(browser, eng, urls) {
     const ready = (pg, id) => until(pg, (id) => { const sv = window.__spatialViewer, S = sv && sv.state; return S && S.m && S.m.id === id && S.exprKey && S.geneIndex && S.geneIndex.length && sv.diag().cached > 0 && window.SodaCompare.state().ready; }, id);
     t.ok(await ready(P, A_ID), `${A_ID} opens from the catalog`);
     await settled(P);
-    // the Compare button: in the top bar, just before Fit; it brings up the Share tab's Compare section
-    const btn = await ev(() => { const b = document.getElementById("btnCompare"), s = b && getComputedStyle(b);
-      return b ? { inBar: b.parentElement && b.parentElement.id === "topBar", next: b.nextElementSibling ? b.nextElementSibling.id : null, shown: s.display !== "none" && !!b.offsetParent, text: b.textContent } : null; });
-    t.ok(btn && btn.inBar && btn.next === "btnFit" && btn.shown && btn.text === "Compare", `Compare button in the top bar before Fit: ${JSON.stringify(btn)}`);
-    await P.click("#btnCompare");
+    // no Compare button in the top bar: the Share tab's Compare section is the way in
+    t.ok(await ev(() => !document.getElementById("btnCompare")), "no Compare button in the top bar");
+    await ev(() => window.SodaLayout.show("panelCompare"));
     await P.waitForTimeout(300);
     const sec = await ev(() => { const L = window.SodaLayout.state(), q = (id) => document.getElementById(id), c = q("panelCompare");
       const before = (a, b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
       return { tab: L.tab, open: L.open.includes("panelCompare"), shown: !!(c && c.offsetParent), order: before(q("panelSave"), c) && before(c, q("panelDataset")),
                canLink: window.SodaCompare.state().canLink, peers: document.getElementById("cmpPeers").textContent }; });
-    t.ok(sec.tab === "share" && sec.open && sec.shown && sec.order && sec.canLink, `the button opens Compare side by side in the Share tab, under Save and load: ${JSON.stringify(sec)}`);
+    t.ok(sec.tab === "share" && sec.open && sec.shown && sec.order && sec.canLink, `Compare side by side is in the Share tab, under Save and load: ${JSON.stringify(sec)}`);
     const mem0 = await ev(() => window.__spatialViewer.diag());
     t.ok(mem0.memWindows === 1 && mem0.cacheMaxMB === 1024, `alone: the whole tile cache (${mem0.cacheMaxMB} MB, ${mem0.memWindows} window)`);
     // open the other dataset beside it (as the dataset list in the section does)
@@ -898,8 +895,8 @@ async function compare(browser, eng, urls) {
     // where the browser sends it; otherwise its heartbeat stops and the first window drops it after 7 s
     await b.close();
     const alone = await until(P, () => window.SodaCompare.state().peers.length === 0 && window.__spatialViewer.diag().memWindows === 1, null, 30000);
-    const mE = await ev(() => ({ ...window.__spatialViewer.diag(), msg: document.getElementById("cmpMsg").textContent, btn: document.getElementById("btnCompare").textContent }));
-    t.ok(alone && /was closed|stopped answering/.test(mE.msg) && mE.cacheMaxMB === 1024 && mE.btn === "Compare", `closing the second window: the first is alone (${mE.msg || "no message"}), the whole cache back (${mE.cacheMaxMB} MB)`);
+    const mE = await ev(() => ({ ...window.__spatialViewer.diag(), msg: document.getElementById("cmpMsg").textContent }));
+    t.ok(alone && /was closed|stopped answering/.test(mE.msg) && mE.cacheMaxMB === 1024, `closing the second window: the first is alone (${mE.msg || "no message"}), the whole cache back (${mE.cacheMaxMB} MB)`);
     // the second window's own errors (the first's are checked below)
     const allow = (u) => OPTIONAL.some((re) => re.test(String(u).split("?")[0]));
     const bCons = bLog.console.filter((c) => !(/Failed to load resource|status of 404/.test(c.text) && (!c.url || allow(c.url)))
@@ -932,9 +929,9 @@ async function phone(browser, eng, urls) {
     t.ok(L.sw <= L.iw + 1, `no sideways scrolling (page ${L.sw} px wide, window ${L.iw})`);
     t.ok(L.rail && L.rail.vis, `tab rail on screen ${JSON.stringify(L.rail)}`);
     t.ok(L.vp.w >= 300 && L.vp.h >= 250, `map ${Math.round(L.vp.w)} x ${Math.round(L.vp.h)} px`);
-    // Compare: no button in a phone's top bar; on a touch screen the section opens a plain new tab (no linked windows)
-    const cmp = await ev2(P, () => { const b = document.getElementById("btnCompare"); return { display: b ? getComputedStyle(b).display : "missing", canLink: window.SodaCompare ? window.SodaCompare.state().canLink : null }; });
-    t.ok(cmp.display === "none" && (eng.noTouch || cmp.canLink === false), `no Compare button on a phone (${JSON.stringify(cmp)})`);
+    // Compare: on a touch screen the section opens a plain new tab (no linked windows)
+    const cmp = await ev2(P, () => ({ canLink: window.SodaCompare ? window.SodaCompare.state().canLink : null }));
+    t.ok(eng.noTouch || cmp.canLink === false, `Compare opens a plain new tab on a phone (${JSON.stringify(cmp)})`);
     const k = `${eng.group}|phone`; (thumbs[k] = thumbs[k] || {})[eng.name] = r.thumb;
     await t.shot("phone_open");
     // a tab opens its sheet (tapped)

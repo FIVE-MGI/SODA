@@ -971,7 +971,7 @@ def check_sharing(c: Checker, log_path: Path):
     page_ids = set(re.findall(r'\bid="(\w+)"', html))
     made = set(re.findall(r'\bid="(\w+)"', js["compare.js"])) | set(re.findall(r'\.id = "(\w+)"', js["compare.js"] + js["viewlink.js"]))
     want = {"panelCompare", "cmpOpenLabel", "cmpPicker", "cmpBlocked", "cmpBlockedLink", "cmpPeers", "cmpLink", "cmpAlign",
-            "cmpCentre", "cmpState", "cmpGenes", "cmpColorBy", "cmpMode", "cmpMsg", "btnCompare", "saveLinkBox"}
+            "cmpCentre", "cmpState", "cmpGenes", "cmpColorBy", "cmpMode", "cmpMsg", "saveLinkBox"}
     c.ok(want <= made, f"compare.js / viewlink.js build their controls: missing {sorted(want - made)}")
     c.ok(not (made & page_ids), f"ids built by compare.js / viewlink.js that index.html already has: {sorted(made & page_ids)}")
     c.ok(".save-link-box" in (APP / "layout.css").read_text(encoding="utf-8"), "layout.css styles the link box")
@@ -1025,8 +1025,8 @@ def check_sharing(c: Checker, log_path: Path):
     c.ok('KEEP_PARAMS = ["data", "static", "qc"]' in t and "location.hash" in t and "fetch(" not in t and "fetch(" not in js["compare.js"],
          "viewlink.js: the view travels after #, the link keeps ?data= / ?static= / ?qc=, and neither file fetches anything itself")
     css = (APP / "compare.css").read_text(encoding="utf-8")
-    c.ok("#btnCompare" in css and "@media (pointer: coarse)" in css and "@media (max-width: 700px)" in css,
-         "compare.css: the top-bar button, hidden on touch screens and narrow windows")
+    c.ok("btnCompare" not in css and "btnCompare" not in js["compare.js"],
+         "no Compare button in the top bar (removed after 0.11.1): Compare is in the Share tab")
     node = shutil.which("node")
     if not node:
         print("    node not found: tests/viewlink_test.js skipped")
