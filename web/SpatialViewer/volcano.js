@@ -44,7 +44,7 @@
       <div class="vc-ctl">
         <label title="Fold-change threshold, both sides">|log2FC| ≥ <input id="vcLfc" type="text" inputmode="decimal" value="${DEFAULTS.lfc}" /></label>
         <label title="Benjamini-Hochberg adjusted p threshold">padj ≤ <input id="vcPadj" type="text" inputmode="decimal" value="${DEFAULTS.padj}" /></label>
-        <label title="A few genes with enormous -log10 padj squeeze the rest: square-root axis">y <select id="vcY"><option value="auto">auto</option><option value="linear">linear</option><option value="sqrt">√</option></select></label>
+        <label title="A few genes with enormous -log10 padj squeeze the rest: square-root axis">y <select id="vcY"><option value="auto">auto (√ when a few genes are extreme)</option><option value="linear">linear</option><option value="sqrt">square root (√)</option></select></label>
         <span id="vcCounts" class="vc-counts"></span>
       </div>
       <div id="vcHost" class="vc-host"><svg id="vcSvg" class="vc-svg"></svg><div id="vcTip" class="vc-tip" hidden></div></div>

@@ -15,10 +15,11 @@ How to use each control, plus requirements and browsers. New to SODA? Start with
 **View tab**
 
 - **Markers / stains:** tick a stain to show it, click its colour to change it, drag the handles under its histogram to set the display window. **All stains on** / **All stains off**.
-- **Genes:** pick the layer, type a gene and press Enter. Up to 8 genes at once. **View:** Normal or Density. **Cell shapes:** Outlines or Dots. Untick **Show cells** to see only the image.
+- **Genes:** pick the layer, type a gene and press Enter. Up to 8 genes at once. **Show genes as:** **Dots** (a round dot per bin, a colour per gene) or **Squares** (how much is in each bin). **Cell shapes:** Outlines or Dots. Untick **Show cells** to see only the image.
+    - Under More options: **Tissue dots / squares: opacity** and **size**, and **UMAP dots: opacity** and **size**. The tissue and the UMAP each have their own pair.
 - **Molecules:** pick genes to show each molecule as a dot (up to 12 genes).
 - **Outlines:** tick a set of outlines (regions, cells, ROIs) to show it; hover one to read its name.
-- **Gene expression (UMAP)** (single-cell RNA-seq): add a gene for a UMAP coloured by it (up to 12). **Clear genes** removes them.
+- **Gene expression (UMAP)** (single-cell RNA-seq): add a gene for a UMAP coloured by it (up to 12). **Show cells as:** a dot per cell, or Density (a smoothed map). **Clear genes** removes them.
 
 **Analyze tab**
 

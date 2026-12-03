@@ -5,6 +5,8 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
 ## Unreleased
 
 - **Prepare** is the first tab, above View.
+- The UMAP has its own dot size and opacity sliders, apart from the tissue's; each slider says which it changes.
+- Clearer menus: **Show genes as** Dots or Squares (was View: Normal / Density); Show cells as; Viridis, bin size and the volcano's y axis say what they do.
 - No **Compare** button in the top bar. Compare side by side is in the Share tab.
 
 ## 0.11.1 (2 December 2026): tidier pages

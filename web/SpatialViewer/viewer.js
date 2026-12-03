@@ -117,7 +117,7 @@
     channels: [],          // {index,name,color:[r,g,b] 0-1, hex, lo, hi, visible}
     imgOpacity: 1, imgOn: true, geneOpacity: 1, cellsOn: true,
     exprKey: null, geneIndex: [], genes: [],   // genes: {name,hex,color,max,p99,n,positions,values,colors}
-    geneBlend: "heatmap", pointScale: 1, genePalette: "genes", geneBin: 1, heat: null,
+    geneBlend: "heatmap", pointScale: 1, umapScale: 1, umapOpacity: 1, genePalette: "genes", geneBin: 1, heat: null,
     tissue: { positions: null, key: null },
     // marker squares: per-square flags (qc_flags.bin) for Draw a region's "Artefact?" cluster flag
     qc: { key: null, flags: null },
@@ -1765,8 +1765,8 @@
     ["#geneTitle", "textContent", "Markers per square"],
     ["#geneSearch", "placeholder", "Search marker… (Enter adds top hit)"],
     ["#genePalette option[value=genes]", "textContent", "Marker colors (overlap darkens)"],
-    ["#lblGeneOpacity", "textContent", "Square opacity"],
-    ["#lblPointScale", "textContent", "Square size ×"],
+    ["#lblGeneOpacity", "textContent", "Tissue squares: opacity"],
+    ["#lblPointScale", "textContent", "Tissue squares: size ×"],
     ["#lblColorBy", "textContent", "Colour squares by"],
     ["#colorBy option[value=gene]", "textContent", "Markers (picked in View)"],
     ["#rowRes span", "title", null], ["#clusterRes", "title", null],
@@ -3674,7 +3674,7 @@
   // one frame: a = 0 slide layout .. 1 UMAP layout; e = camera progress from vs0 to vs1
   function umapFlyFrame(F, a, vs0, vs1, e) {
     const U = S.umap, ex = currentExpr();
-    const rT = Math.max(0.5, (ex && ex.spotDiameterPx ? ex.spotDiameterPx / 2 : 4) * S.pointScale), rU = U.radius * S.pointScale;
+    const rT = Math.max(0.5, (ex && ex.spotDiameterPx ? ex.spotDiameterPx / 2 : 4) * S.pointScale), rU = U.radius * S.umapScale;
     const vs = { target: [0, 1].map((i) => vs0.target[i] + (vs1.target[i] - vs0.target[i]) * e).concat(0),
                  zoom: vs0.zoom + (vs1.zoom - vs0.zoom) * e, minZoom: -40, maxZoom: 40 };
     S.viewState = vs;
@@ -3884,7 +3884,7 @@
     const U = S.umap, e = currentExpr();
     const id = `${prefix}ucloud-${where}-${U.key}`;
     U.drawn.set(id, C);
-    const r = where === "umap" ? U.radius * S.pointScale
+    const r = where === "umap" ? U.radius * S.umapScale                // the UMAP's own slider, apart from the tissue's
       : Math.max(0.5, (e && e.spotDiameterPx ? e.spotDiameterPx / 2 : 4) * S.pointScale);
     return new ScatterplotLayer({
       id, data: C.data,
@@ -3893,7 +3893,7 @@
       // hover says which cluster a dot is in; on the slide only when the dots are the clusters
       pickable: where === "umap" || (umapByCat() && dotK() >= 0.5),
       // marker squares: "Square opacity" fades the cluster colours too, so the stains show through
-      opacity: where === "tissue" ? (isProt() ? S.geneOpacity : 1) * dotK() : 1,
+      opacity: where === "tissue" ? (isProt() ? S.geneOpacity : 1) * dotK() : S.umapOpacity,
       parameters: NORMAL,
       updateTriggers: { getFillColor: [C.key], getPosition: [C.key] },
     });
@@ -4484,6 +4484,7 @@
     const lpOnly = !ok && S.mode !== "rna" ? lassoPickTxt() : "";
     $("viewSwitch").hidden = !ok && !lpOnly && !(S.mode !== "rna" && shapesTxt());
     $("sbsCaps").hidden = !ok || !umapSbs();
+    $("rowUmapOpacity").hidden = $("rowUmapScale").hidden = !ok || umapNoEmb();     // the UMAP's own dot sliders
     syncDrawUI();
     // groupings without an embedding (GeoMx ROIs): the Tissue / UMAP switch has nothing to switch to
     const noEmb = ok && umapNoEmb();
@@ -5831,6 +5832,8 @@
     $("genePalette").onchange = (e) => { S.genePalette = e.target.value; S.heat = null; render(); };
     syncGeneMode();
     $("pointScale").oninput = (e) => { S.pointScale = +e.target.value; requestRender(); };
+    $("umapScale").oninput = (e) => { S.umapScale = +e.target.value; requestRender(); };
+    $("umapOpacity").oninput = (e) => { S.umapOpacity = +e.target.value; requestRender(); };
     $("molSearch").oninput = (e) => showMolResults(e.target.value);
     $("molSearch").onfocus = (e) => showMolResults(e.target.value);
     $("molSearch").onblur = () => setTimeout(() => ($("molResults").hidden = true), 150);
