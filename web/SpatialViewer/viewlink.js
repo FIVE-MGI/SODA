@@ -393,7 +393,7 @@
     }
     if (S.exprKey) {
       v.genes = S.genes.map((g) => ({ n: g.name, c: g.hex, r: [r3(g.min), r3(g.max)], ...(g.visible === false ? { on: false } : {}) }));
-      v.blend = S.geneBlend; v.palette = S.genePalette; v.gop = r3(S.geneOpacity); v.ps = r3(S.pointScale);
+      v.palette = S.genePalette; v.gop = r3(S.geneOpacity); v.ps = r3(S.pointScale);
       if (S.umapScale !== 1) v.ups = r3(S.umapScale);
       if (S.umapOpacity !== 1) v.uop = r3(S.umapOpacity);
       if (U && U.key) { v.colorBy = U.colorBy; if (U.pick !== null && U.pick !== undefined && U.cl) v.pick = U.pick; }
@@ -461,7 +461,7 @@
 
     // genes of the layer on show (sessionApply has already switched to the link's layer)
     if (S.exprKey) {
-      if (view.blend && !$("rowGeneBlend").hidden) await fire("geneBlend", view.blend);
+      // view.blend (older links): the tissue's shape now follows the data, so it is ignored
       if (view.palette) await fire("genePalette", view.palette);
       if (view.gop !== undefined) { await fire("geneOpacity", view.gop); S.geneOpacity = view.gop; }
       if (view.ps !== undefined) { await fire("pointScale", view.ps); S.pointScale = view.ps; }

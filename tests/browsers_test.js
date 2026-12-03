@@ -452,7 +452,7 @@ async function walk(browser, eng, urls) {
       // every section starts closed: open the genes' section to see its drop-downs
       await ev(() => { const s = document.getElementById("panelGenes"); if (s && s.classList.contains("closed")) document.getElementById("secBtn-panelGenes").click(); });
       await P.waitForTimeout(200);
-      for (const sel of ["#exprSelect", "#geneBlend"]) {
+      for (const sel of ["#exprSelect", "#genePalette"]) {
         const c = await controlContrast(P, sel);
         t.ok(c && c.bg < 0.2 && c.ratio >= 4, `${sel} drawn dark and readable: ${JSON.stringify(c)} (background luminance < 0.2, contrast >= 4)`, "form controls readable (dark <select>)");
       }

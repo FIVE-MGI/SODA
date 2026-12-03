@@ -86,8 +86,6 @@
           <div id="geneResults" class="results" hidden></div>
         </div>
         <div id="geneList" class="list"></div>
-        <label class="row slim" id="rowGeneBlend"><span>Show genes as</span>
-          <select id="geneBlend"><option value="normal">Dots: one per bin, a colour per gene</option><option value="heatmap">Squares: how much is in each bin</option></select></label>
         <label class="row slim" id="rowGenePalette"><span>Square colours</span>
           <select id="genePalette">
             <option value="genes">Gene colors (overlap darkens)</option>
@@ -96,9 +94,9 @@
         <label class="row slim" id="rowCellShapes" hidden><span title="Outlines: every cell's own boundary, as the instrument segmented it, once the cells are large enough on screen (dots when zoomed out). Dots: one dot of the median cell size per cell.">Cell shapes</span>
           <select id="cellShapes"><option value="outlines">Outlines (zoomed in)</option><option value="dots">Dots</option></select></label>
         <div id="cellShapesNote" class="meta" hidden></div>
-        <label class="row slim" title="How solid the dots or squares on the tissue are (not the UMAP)"><span id="lblGeneOpacity">Tissue dots / squares: opacity</span>
+        <label class="row slim" title="How solid the cells, squares or spots on the tissue are (not the UMAP)"><span id="lblGeneOpacity">Tissue: opacity</span>
           <input id="geneOpacity" type="range" min="0" max="1" step="0.02" value="1"></label>
-        <label class="row slim" title="Size of the dots or squares on the tissue (not the UMAP)"><span id="lblPointScale">Tissue dots / squares: size ×</span>
+        <label class="row slim" title="Size of the cells, squares or spots on the tissue (not the UMAP)"><span id="lblPointScale">Tissue: size ×</span>
           <input id="pointScale" type="range" min="0.25" max="4" step="0.05" value="1"></label>
         <!-- the section UMAP's own dots (UMAP and Side by side); hidden when the layer has no UMAP (viewer.js syncUmapUI) -->
         <label class="row slim" id="rowUmapOpacity" title="How solid the dots on the UMAP are (not the tissue)" hidden><span id="lblUmapOpacity">UMAP dots: opacity</span>

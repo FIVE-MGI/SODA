@@ -6,7 +6,8 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
 
 - **Prepare** is the first tab, above View.
 - The UMAP has its own dot size and opacity sliders, apart from the tissue's; each slider says which it changes.
-- Clearer menus: **Show genes as** Dots or Squares (was View: Normal / Density); Show cells as; Viridis, bin size and the volcano's y axis say what they do.
+- No View: Normal / Density menu: the shape follows the data. Cells are each cell (Cell shapes: Outlines or Dots; before, they could show up as grid squares), grid bins (Visium HD, Stereo-seq) are squares, Visium spots are dots.
+- Clearer menus: Show cells as (single-cell UMAP); Viridis, bin size and the volcano's y axis say what they do.
 - Guide: if a GitHub run fails at first, re-run it; the `export` folder can go anywhere (this computer's own drive is fastest).
 - No **Compare** button in the top bar. Compare side by side is in the Share tab.
 

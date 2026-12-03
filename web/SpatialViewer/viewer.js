@@ -1745,6 +1745,10 @@
     .replace(/\bSquares\b/g, "Cells").replace(/\bSquare\b/g, "Cell");
   // Cells of a segmented platform (Xenium "cells" layer): the bin machinery, said as cells, and
   // counts are transcripts rather than UMI.
+  // How the tissue is drawn follows the data (no menu): cells as each cell (Cell shapes: its outline zoomed in, or a
+  // dot), grid bins (Visium HD, Stereo-seq, protein squares) as touching squares coloured by how much each holds
+  // (the "heatmap" blend), round spots (Visium) as dots.
+  const gridLayer = (e) => !!e && e.kind !== "cells" && e.kind !== "rois" && (isProtLayer(e) || e.binSizeUm > 0);
   const isCells = () => { const e = S.m && S.mode !== "rna" ? currentExpr() : null; return !!(e && e.kind === "cells"); };
   const WORDS_CELL = { bin: "cell", bins: "cells", Bins: "Cells", gene: "gene", genes: "genes", Gene: "Gene", Genes: "Genes" };
   // GeoMx ROI segments (geomx.py, a layer of kind "rois"): a few dozen hand-drawn regions, one count
@@ -1765,8 +1769,6 @@
     ["#geneTitle", "textContent", "Markers per square"],
     ["#geneSearch", "placeholder", "Search marker… (Enter adds top hit)"],
     ["#genePalette option[value=genes]", "textContent", "Marker colors (overlap darkens)"],
-    ["#lblGeneOpacity", "textContent", "Tissue squares: opacity"],
-    ["#lblPointScale", "textContent", "Tissue squares: size ×"],
     ["#lblColorBy", "textContent", "Colour squares by"],
     ["#colorBy option[value=gene]", "textContent", "Markers (picked in View)"],
     ["#rowRes span", "title", null], ["#clusterRes", "title", null],
@@ -1793,9 +1795,10 @@
     }
     if (cells) $("geneTitle").textContent = prot ? "Markers per cell" : "Genes per cell";
     if (rois) $("geneTitle").textContent = "Genes per ROI";
-    // squares are always drawn as squares: the round-spot "Normal" view has no meaning here
-    // (ROI segments are always one disc each: neither view applies)
-    $("rowGeneBlend").hidden = prot || rois;
+    // the sliders name what the tissue shows (gridLayer)
+    const shape = cells ? "cells" : rois ? "ROIs" : gridLayer(currentExpr()) ? "squares" : "spots";
+    $("lblGeneOpacity").textContent = `Tissue ${shape}: opacity`;
+    $("lblPointScale").textContent = `Tissue ${shape}: size ×`;
     $("lassoOff").hidden = !prot || !!(currentExpr() || {}).mat;
     if (window.SodaLayout) window.SodaLayout.wording(prot ? toProtWords : cells ? toCellWords : rois ? toRoiWords : null);
   }
@@ -1935,7 +1938,8 @@
     // second multiplier over it only invited the picker and the squares to disagree.
     S.geneBin = 1;
     syncWording();
-    if (isProt()) { S.geneBlend = "heatmap"; $("geneBlend").value = "heatmap"; $("rowGenePalette").hidden = false; }
+    S.geneBlend = gridLayer(currentExpr()) ? "heatmap" : "normal";     // the data decides, not a menu
+    $("rowGenePalette").hidden = S.geneBlend !== "heatmap";
     buildGeneUI();
     await loadGeneIndex(); if (stale()) return false;
     S.region.selected = null;
@@ -2145,7 +2149,7 @@
   // the dots are not cut either. { key, mask (1 = in the region) } or null.
   function regionOnlyRows(N) {
     const sel = S.region.selected, ids = S.region.ids;
-    if (!sel || !ids || ids.length !== N || S.geneBlend !== "heatmap" || (paint && paint.active())) return null;
+    if (!sel || !ids || ids.length !== N || (S.geneBlend !== "heatmap" && !isCells()) || (paint && paint.active())) return null;
     const R = S.region;
     if (!R.only || R.only.sel !== sel || R.only.ids !== ids) {
       const mask = new Uint8Array(N);
@@ -5420,9 +5424,7 @@
       sel.appendChild(o);
     }
     const isPhoto = img.channels.length === 3 && img.channels.every((c) => /^(red|green|blue)$/i.test(c.name));
-    S.geneBlend = "heatmap";        // density: glow conflates intensity with overlap
-    S.genePalette = "genes"; S.geneBin = 1; S.heat = null;
-    $("geneBlend").value = S.geneBlend;
+    S.genePalette = "genes"; S.geneBin = 1; S.heat = null;          // S.geneBlend: setExprKey, from the layer
     $("genePalette").value = S.genePalette;
     // marker squares start a little see-through, so the stains under them always show
     S.imgOn = true; S.imgOpacity = 1; S.geneOpacity = hasProt ? 0.85 : 1; S.cellsOn = true;
@@ -5824,10 +5826,6 @@
     const syncGeneMode = () => {
       const heat = S.geneBlend === "heatmap";
       $("rowGenePalette").hidden = !heat;
-    };
-    $("geneBlend").onchange = (e) => {
-      S.geneBlend = e.target.value; S.heat = null;
-      S.genes.forEach(recolorGene); syncGeneMode(); buildGeneUI(); render();
     };
     $("genePalette").onchange = (e) => { S.genePalette = e.target.value; S.heat = null; render(); };
     syncGeneMode();
