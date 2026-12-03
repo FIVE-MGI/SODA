@@ -266,8 +266,8 @@ async function inBrowser(pw, B, browser, URL0, log, expected, inputs, dataDir, d
   await page.waitForSelector("#sodaNoData button.prep", { timeout: 30000 });
   check(true, "no data connected: the card offers \"Prepare your own data in this browser\"");
   const rail = await page.evaluate(() => [...document.querySelectorAll("#tabList [role=tab]")].map((t) => ({ tab: t.dataset.tab, hidden: t.hidden })));
-  check(rail.map((t) => t.tab).join(",") === "view,analyze,share,prepare" && !rail.find((t) => t.tab === "prepare").hidden,
-    "the rail has View, Analyze, Share and Prepare, and Prepare shows with no dataset", rail);
+  check(rail.map((t) => t.tab).join(",") === "prepare,view,analyze,share" && !rail.find((t) => t.tab === "prepare").hidden,
+    "the rail has Prepare, View, Analyze and Share (Prepare first), and Prepare shows with no dataset", rail);
   check(!log.some((u) => u.startsWith("/prepare/")), "nothing of prepare/ is fetched before the tab is opened", log.filter((u) => u.startsWith("/prepare/")).slice(0, 5));
   await page.click("#sodaNoData button.prep");
   await page.waitForFunction(() => { const f = document.getElementById("prepareFrame"); return !!(f && f.contentDocument && f.contentDocument.readyState === "complete" && f.contentDocument.getElementById("drop")); }, null, { timeout: 30000 });

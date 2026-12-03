@@ -30,6 +30,10 @@
            into that tab's box; a tab with no visible section hides. Hidden until layout.js has run. -->
       <div id="tabRail" class="tab-rail" hidden>
         <div id="tabList" class="tab-list" role="tablist" aria-label="Control groups" aria-orientation="vertical">
+          <!-- preparetab.js: always there, also before (or without) a dataset; opens the preparer over the map -->
+          <button id="tabPrepare" class="tab" type="button" role="tab" data-tab="prepare" aria-selected="false" aria-controls="tabpanelPrepare" tabindex="-1" title="Prepare your own data for SODA, in this browser">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/></svg>
+            <span>Prepare</span><i class="tab-dot" hidden></i></button>
           <button id="tabView" class="tab" type="button" role="tab" data-tab="view" aria-selected="true" aria-controls="tabpanelView" title="Image, stains, genes, molecules, outlines">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
             <span>View</span><i class="tab-dot" hidden></i></button>
@@ -39,10 +43,6 @@
           <button id="tabShare" class="tab" type="button" role="tab" data-tab="share" aria-selected="false" aria-controls="tabpanelShare" tabindex="-1" title="Save image, copy link, save and load, dataset details, about and help">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg>
             <span>Share</span><i class="tab-dot" hidden></i></button>
-          <!-- preparetab.js: always there, also before (or without) a dataset; opens the preparer over the map -->
-          <button id="tabPrepare" class="tab" type="button" role="tab" data-tab="prepare" aria-selected="false" aria-controls="tabpanelPrepare" tabindex="-1" title="Prepare your own data for SODA, in this browser">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/></svg>
-            <span>Prepare</span><i class="tab-dot" hidden></i></button>
         </div>
         <button id="railHide" class="rail-hide" type="button" aria-expanded="true" aria-controls="tabPanels" title="Hide the controls (more room for the picture)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg><span class="sr-only">Hide the controls</span></button>

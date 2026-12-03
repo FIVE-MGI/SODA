@@ -4,6 +4,7 @@ What is in each version of SODA, in plain words. The details are in the [docs](R
 
 ## Unreleased
 
+- **Prepare** is the first tab, above View.
 - No **Compare** button in the top bar. Compare side by side is in the Share tab.
 
 ## 0.11.1 (2 December 2026): tidier pages

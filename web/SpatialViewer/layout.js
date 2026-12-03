@@ -399,7 +399,9 @@
       });
     }
     tabList.addEventListener("keydown", (e) => {
-      const live = TABS.filter((t) => !tabBtn[t].hidden), i = live.indexOf(e.target.dataset ? e.target.dataset.tab : "");
+      // arrows follow the rail as drawn (Prepare first), not TABS
+      const live = [...tabList.querySelectorAll("[role=tab]")].map((b) => b.dataset.tab).filter((t) => TABS.includes(t) && !tabBtn[t].hidden);
+      const i = live.indexOf(e.target.dataset ? e.target.dataset.tab : "");
       if (i < 0) return;
       let j = -1;
       if (e.key === "ArrowDown" || e.key === "ArrowRight") j = (i + 1) % live.length;
