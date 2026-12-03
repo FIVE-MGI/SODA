@@ -94,13 +94,18 @@ nothing is uploaded.
     published" with your site's address:
     `https://<your GitHub name>.github.io/<repository name>/SODA/`
 
+A run with a red ✗ instead? The first run often fails. Click it, then **Re-run jobs** → **Re-run all
+jobs** (top right), and wait for the green tick.
+
 A run that says **Turn on GitHub Pages**? Do lines 8 to 10, then lines 11 to 14 again.
 
 ## Step 2. Prepare your data in your browser
 
 *For: looking at your data and sharing it.*
 
-1. Make a new, empty folder named `export` in your **Documents** folder.
+1. Make a new, empty folder named `export`. It can go anywhere, but a folder on this computer's own
+   drive (for example **Documents** or the **Desktop**) is best: a network or cloud-synced drive works,
+   but is several times slower.
 2. Open your site (the address from Step 1). It says **No data connected yet**.
 3. Click **Prepare your own data in this browser**.
 
@@ -266,7 +271,8 @@ your IT to allow public read for this one storage account.
 
 *For: sharing only.*
 
-1. Wait about two minutes (the **Actions** tab shows a green run).
+1. Wait about two minutes (the **Actions** tab shows a green run). A red ✗? Click the run, then
+   **Re-run jobs** → **Re-run all jobs**.
 2. Reload your site.
 
    Check: your datasets are in the **Dataset** menu and genes load.
@@ -404,7 +410,8 @@ The page says what is wrong. The most common problems:
 **On your site (Steps 4 to 7):**
 
 - "No data connected yet" → `config.js` has no address yet, or the change is not published
-  yet: wait for the green run in **Actions** (Steps 6 and 7).
+  yet: wait for the green run in **Actions** (Steps 6 and 7). A red run: open it and click
+  **Re-run jobs** → **Re-run all jobs**.
 - "Could not reach" your folder → the CORS origin (Step 5, line 7) must be exactly
   `https://<your GitHub name>.github.io`, small letters, no `/` at the end.
 - "… is not readable (403)" → the container is not public (Step 5, lines 1 to 4).
