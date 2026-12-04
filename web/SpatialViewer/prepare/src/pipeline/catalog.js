@@ -9,6 +9,7 @@ export const CATALOG = 'datasets.json';
 export const FORMAT_VERSION = 1;
 export const GROUP_BY_KIND = {
   visium: 'Spatial transcriptomics', xenium: 'Spatial transcriptomics', cosmx: 'Spatial transcriptomics', merscope: 'Spatial transcriptomics',
+  element: 'Spatial proteomics',
   stereoseq: 'Spatial transcriptomics', geomx: 'Spatial transcriptomics', rnaseq: 'Single-cell RNA-seq', tiff: 'Images', akoya: 'Images',
   anndata: 'Spatial transcriptomics', spatialdata: 'Spatial transcriptomics', omezarr: 'Images',
 };

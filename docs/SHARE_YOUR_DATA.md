@@ -30,8 +30,8 @@ Your site lives on GitHub; your data lives in your own cloud storage, never on G
 ## What you need
 
 - A computer (not a phone or tablet) with **Google Chrome** or **Microsoft Edge**.
-- Your instrument's output folder (Visium, Visium HD, Xenium, CosMx, MERSCOPE, Stereo-seq,
-  GeoMx, PhenoCycler and other microscope images, or single-cell `.h5ad`). What each kind
+- Your instrument's output folder (Visium, Visium HD, Xenium, Atera, CosMx, MERSCOPE, Stereo-seq,
+  GeoMx, Element AVITI24, PhenoCycler and other microscope images, or single-cell `.h5ad`). What each kind
   needs: [PREPARING_DATA.md](PREPARING_DATA.md#prepare-in-the-browser-the-prepare-tab).
 - A free GitHub account (Step 1).
 - Cloud storage: Microsoft **Azure** (used in this guide; many universities provide it, ask

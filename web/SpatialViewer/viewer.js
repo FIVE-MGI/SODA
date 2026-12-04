@@ -5400,10 +5400,10 @@
     // the per-channel marker list and no transcript panel.
     // An image dataset can also carry protein squares (Akoya grid): it keeps its marker
     // list and gets the expression panel too, worded for markers (see syncWording).
-    // Xenium, CosMx and MERSCOPE are imaging platforms, and a GeoMx scan is an image too: their
+    // Xenium, CosMx, MERSCOPE and Element are imaging platforms, and a GeoMx scan is an image too: their
     // stains stay a marker list even with a cells / ROI layer.
     // a fluorescence image (S.m.imaging, standard formats) or a density background shows its channels, as Xenium does
-    const isVisium = S.m.kind === "visium" || (!["xenium", "cosmx", "merscope", "geomx"].includes(S.m.kind) && !S.m.imaging
+    const isVisium = S.m.kind === "visium" || (!["xenium", "cosmx", "merscope", "element", "geomx"].includes(S.m.kind) && !S.m.imaging
       && !(S.m.image && S.m.image.background) && ex.some((e) => !isProtLayer(e)));
     const hasProt = !isVisium && ex.length > 0;
     $("panelGenes").hidden = !isVisium && !hasProt;

@@ -10,6 +10,7 @@ export const FORMATS = {
   xenium: String.raw`[a-p]{8}-\d{1,3}|\d{1,12}`,
   cosmx: String.raw`c_\d{1,6}_\d{1,6}_\d{1,9}|\d{1,9}_\d{1,6}`,
   merscope: String.raw`\d{1,40}`,
+  element: String.raw`\d{1,12}`,
   stereoseq: String.raw`\d{1,9}_\d{1,9}|\d{1,20}`,
 };
 // Python re.match(...\Z) on str: \d is any Unicode digit -> the u flag with \p{Nd}

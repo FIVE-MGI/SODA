@@ -36,7 +36,8 @@ export async function analyseLayer(layer, sink, opts = {}) {
   const u = await writeSectionUmap(layer, sink, { ...opts, dir, timings: T });
   T.section = now() - t;
   if (!u) {
-    // no SODA UMAP; a user embedding can still be attached
+    // no SODA UMAP; a user embedding can still be attached (the platform's own groups have none: left out)
+    if (opts.user && opts.user.platform && !opts.user.umap) { log(`[userclusters] ${layer.key}: no UMAP, so the platform's cell groups are left out`); return null; }
     if (opts.user) return (await applyUserClusters(layer, sink, opts.user, { log, dir, soda: null })).entry;
     return null;
   }

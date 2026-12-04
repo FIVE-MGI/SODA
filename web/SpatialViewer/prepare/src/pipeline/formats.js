@@ -86,6 +86,22 @@ export const FORMATS = {
       'micron_to_mosaic_pixel_transform.csv'],
     patterns: [/(detected_transcripts|cell_by_gene|cell_metadata)\.(csv|csv\.gz|parquet)$/i, MOSAIC, /micron_space\.parquet$/i],
   },
+  element: {
+    name: 'Element AVITI24',
+    folders: ['visualization'],
+    layers: {
+      image: { words: 'stain images', files: 'visualization/multiscale_flowcell.zarr', folder: true },
+      cells: { words: 'cells', files: 'RawCellStats.parquet' },
+      molecules: { words: 'protein dots', files: 'the visualization/locations folder', folder: true },
+    },
+    inner: [
+      { name: 'visualization', up: 1, sign: (L, rel) => L.f(rel).has('cyto.viz') },
+      { name: 'multiscale_flowcell.zarr', up: 2 },
+    ],
+    names: ['cyto.viz', 'RawCellStats.parquet', 'RawCellStats.csv', 'RunManifest.json', 'RunManifest.csv', 'RunParameters.json', 'RunStats.json',
+      'Panel.json', 'AverageNormWellStats.csv', 'TargetCellAssignmentManifest.csv', 'multiscale_flowcell.zarr', 'visualization', 'CellSegmentation'],
+    patterns: [/_locations\.json\.gz$/i],
+  },
   cosmx: {
     name: 'CosMx',
     folders: ['CellComposite', 'Morphology2D'],

@@ -133,6 +133,21 @@ async function planMerscopeJob(ctx) {
 }
 const rel = (root, p) => (p == null ? null : root && p.startsWith(root + '/') ? p.slice(root.length + 1) : p);
 
+// ------------------------------------------------------------------ Element AVITI24 (cell profiling)
+async function planElementJob(ctx) {
+  const { cand, o, tree, log } = ctx;
+  const { planElement, finishElement } = await import('../formats/element.js');
+  const P = await planElement({ tree, src: cand.args.src ?? '', noCells: o.noCells, noTranscripts: o.noTranscripts, log });
+  return { kind: 'element', pixelSizeUm: P.pixelSizeUm, head: {},
+    image: { source: P.image.source, colors: P.image.colors },
+    async finish({ width, height }) {
+      const f = await finishElement(P, { width, height, noOutlines: o.noOutlines, scratch: ctx.scratch, budgetBytes: ctx.budgetBytes });
+      return { layers: f.layers, molecules: f.molecules, moleculesMeta: f.moleculesMeta, datasetKind: f.datasetKind, groups: f.groups,
+        pixelSizeUm: f.manifest.pixelSizeUm, tail: { frame: f.manifest.frame }, shapes: true };
+    },
+    close: () => P.image.source?.close?.() };
+}
+
 // ------------------------------------------------------------------ CosMx
 async function planCosmxJob(ctx) {
   const { cand, o, log } = ctx;
@@ -225,6 +240,7 @@ export const REGISTRY = {
   visium: { plan: planVisium, words: 'Visium / Visium HD' },
   xenium: { plan: planXeniumJob, words: 'Xenium' },
   merscope: { plan: planMerscopeJob, words: 'MERSCOPE' },
+  element: { plan: planElementJob, words: 'Element AVITI24' },
   cosmx: { plan: planCosmxJob, words: 'CosMx' },
   stereoseq: { plan: planStereoseqJob, words: 'Stereo-seq' },
   geomx: { plan: planGeomx, words: 'GeoMx DSP' },

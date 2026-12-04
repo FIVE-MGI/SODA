@@ -6,12 +6,12 @@
 //     type: 'text' | 'number' | 'bool' | 'select' | 'path' (a file in the input tree) | 'paths' | 'overlays'
 //     kinds: the kinds it applies to (all when omitted)
 
-export const IMAGE_KINDS = ['tiff', 'akoya', 'visium', 'xenium', 'merscope', 'cosmx', 'stereoseq', 'omezarr', 'anndata', 'spatialdata', 'geomx'];
+export const IMAGE_KINDS = ['tiff', 'akoya', 'visium', 'xenium', 'merscope', 'cosmx', 'element', 'stereoseq', 'omezarr', 'anndata', 'spatialdata', 'geomx'];
 const CROP_KINDS = ['tiff', 'akoya', 'visium'];
-const OUTLINE_KINDS = ['xenium', 'merscope', 'cosmx', 'stereoseq', 'spatialdata'];
-const CELL_KINDS = ['xenium', 'merscope', 'cosmx'];
+const OUTLINE_KINDS = ['xenium', 'merscope', 'cosmx', 'element', 'stereoseq', 'spatialdata'];
+const CELL_KINDS = ['xenium', 'merscope', 'cosmx', 'element'];
 const GRID_KINDS = ['tiff', 'akoya', 'xenium', 'merscope', 'cosmx', 'omezarr'];
-const EXPR_KINDS = ['visium', 'xenium', 'merscope', 'cosmx', 'stereoseq', 'anndata', 'spatialdata', 'geomx'];
+const EXPR_KINDS = ['visium', 'xenium', 'merscope', 'cosmx', 'element', 'stereoseq', 'anndata', 'spatialdata', 'geomx'];
 
 export const OPTIONS = [
   // ---- every kind
@@ -31,7 +31,7 @@ export const OPTIONS = [
   { key: 'ids', label: 'Barcode / cell id files', type: 'select', default: 'auto', choices: ['auto', 'off'], kinds: EXPR_KINDS, more: true },
   { key: 'gridUm', label: 'Protein squares (\u00b5m; 0 = none)', type: 'number', default: 16, kinds: GRID_KINDS, more: true, min: 0,
     help: 'marker means per square, for image datasets without counts' },
-  { key: 'userClusters', label: 'Your own UMAP / clusters (CSV)', type: 'userclusters', default: null, kinds: ['visium', 'xenium', 'merscope', 'cosmx', 'stereoseq'], more: true,
+  { key: 'userClusters', label: 'Your own UMAP / clusters (CSV)', type: 'userclusters', default: null, kinds: ['visium', 'xenium', 'merscope', 'cosmx', 'element', 'stereoseq'], more: true,
     help: 'a CSV of barcode, x, y (embedding) and / or CSVs of barcode, column...; for one layer' },
   // ---- image files
   { key: 'channels', label: 'Channel names (comma list)', type: 'text', default: '', kinds: ['tiff', 'omezarr', 'cosmx'], more: true },

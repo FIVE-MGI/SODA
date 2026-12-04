@@ -33,6 +33,7 @@ const KIND = {
   visium:      { expr: 0.6,  all: 0.8,  scratch: 0.15 },
   xenium:      { expr: 0.6,  all: 0.6,  scratch: 0.1,  mol: 0.8 },
   merscope:    { expr: 0.1,  all: 0.4,  scratch: 0.1,  mol: 0.8 },
+  element:     { expr: 0.05, all: 0.2,  scratch: 0.05, mol: 0.9 },
   cosmx:       { expr: 0.15, all: 0.5,  scratch: 0.06, mol: 0.9 },
   stereoseq:   { expr: 1.3,  all: 1.5,  scratch: 0.8 },
   geomx:       { expr: 0.05, all: 0.4,  scratch: 0.02 },

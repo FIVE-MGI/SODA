@@ -14,8 +14,8 @@ Forward slashes in paths work on Windows too. **Unzip a zipped output into a fol
 
 1. Open your SODA page and click the **Prepare** tab. (A page with no data yet: click
    **Prepare your own data in this browser**.)
-2. Drop the files or the folder your instrument wrote, or click **Choose a folder...**. A `.zip`
-   or `.tar.gz` download works as it is.
+2. Drop the files or the folder your instrument wrote, or click **Choose a folder...**. A `.zip`,
+   `.tar` or `.tar.gz` download works as it is.
 3. Check **What we found**. If it says **Not found:**, do what **Do this:** says, or click
    **Add more files...**.
 4. Under **Name it and start**, check **Dataset name** and click **Start**.
@@ -103,6 +103,31 @@ the `data/` folder above it). Unzip a zipped output first; the `transcripts.zarr
 - No stain images: `--background-um` sets the background's µm per pixel (default about 1).
   Without `experiment.xenium`, give `--pixel-size` if it is not 0.2125.
 - `--crop` and `--flip` do not work for `xenium`.
+
+## Atera (10x Genomics)
+
+Prepare tab only. Choose the folder of the Atera output (the one holding `experiment.xenium` and
+`morphology_focus/`). It is read like a Xenium output, and **What we found** says Atera.
+
+- A whole-transcriptome panel has about 18,000 genes: preparing takes longer and needs more disk
+  than a Xenium panel.
+- Atera's own newer format (an `experiment.spatial` file, no `experiment.xenium`) is not read yet.
+
+## Element AVITI24 (cell profiling)
+
+Prepare tab only. Choose the run's output folder, or the `.tar` Element sends, as it is.
+
+| File | Becomes |
+|---|---|
+| `visualization/multiscale_flowcell.zarr` | the stain images |
+| `visualization/cyto.viz` | where each tile sits, and the pixel size |
+| `RawCellStats.parquet` | the cells: counts per protein, wells |
+| `visualization/cells/` | cell and nucleus outlines |
+| `visualization/locations/` | the protein dots (one dot per read) |
+
+- The wells, the well labels and the guide gene (CRISPR runs) become groups to colour the cells by,
+  next to SODA's own clusters.
+- `Unassigned` reads and the per-nucleus counts are left out.
 
 ## GeoMx DSP
 

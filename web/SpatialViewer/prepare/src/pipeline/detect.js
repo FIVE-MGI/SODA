@@ -23,20 +23,20 @@
 // The names, layers and folders of each format are in formats.js (the rule table).
 import { FORMATS, formatName, innerFolder, norm, canonicalName } from './formats.js';
 
-export const PLATFORM_KINDS = ['visium', 'xenium', 'cosmx', 'merscope', 'stereoseq', 'geomx'];
+export const PLATFORM_KINDS = ['visium', 'xenium', 'cosmx', 'merscope', 'element', 'stereoseq', 'geomx'];
 export const GENERIC_KINDS = ['akoya', 'tiff', 'rnaseq', 'anndata', 'omezarr', 'spatialdata'];
 export const STD_KINDS = ['anndata', 'omezarr', 'spatialdata'];
 export const KINDS = [...PLATFORM_KINDS, ...GENERIC_KINDS];
 export const ALIASES = {
   proteomics_file: 'tiff', proteomics_markers: 'akoya', scrnaseq: 'rnaseq', qptiff: 'tiff', 'ome-tiff': 'tiff', ometiff: 'tiff',
   he: 'tiff', 'h&e': 'tiff', visiumhd: 'visium', 'visium-hd': 'visium', visium_hd: 'visium', h5ad: 'rnaseq', '10x': 'rnaseq',
-  codex: 'tiff', phenocycler: 'tiff', 'stereo-seq': 'stereoseq', saw: 'stereoseq', 'ome-zarr': 'omezarr', 'ome.zarr': 'omezarr',
+  codex: 'tiff', phenocycler: 'tiff', 'stereo-seq': 'stereoseq', saw: 'stereoseq', aviti: 'element', aviti24: 'element', teton: 'element', cells2stats: 'element', 'ome-zarr': 'omezarr', 'ome.zarr': 'omezarr',
   ome_zarr: 'omezarr', ngff: 'omezarr', zarr: 'omezarr', 'spatial-data': 'spatialdata', spatial_data: 'spatialdata',
   sdata: 'spatialdata', 'anndata-zarr': 'anndata', 'spatial-h5ad': 'anndata', squidpy: 'anndata', 'ann-data': 'anndata',
 };
 export const KIND_WORDS = Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.name]));
 export const KIND_ARGS = {
-  visium: ['image', 'outs'], xenium: ['src'], cosmx: ['src'], merscope: ['src', 'cells_dir'],
+  visium: ['image', 'outs'], xenium: ['src'], cosmx: ['src'], merscope: ['src', 'cells_dir'], element: ['src'],
   stereoseq: ['image', 'gef', 'gem', 'cellbin', 'tissue_mask'], geomx: ['dcc', 'pkc', 'annotation', 'image'],
   akoya: ['src'], tiff: ['src'], rnaseq: ['h5ad', 'mtx', 'umap', 'obs'], anndata: ['src', 'image'], omezarr: ['src'], spatialdata: ['src'],
 };
@@ -281,7 +281,7 @@ function unreadable(c, name) {
 }
 
 // ---- xenium
-function findXenium(cx) {
+async function findXenium(cx) {
   const t = cx.t, out = [];
   for (const [rel, f] of t.files) {
     if (t.single) break;
@@ -300,8 +300,12 @@ function findXenium(cx) {
     const hasCells = !!(cells && matrix);
     const parts = [...(hasCells ? ['cells'] : []), ...(tx ? ['molecules'] : [])];
     const words = [...(stains.length ? ['stain images'] : []), ...parts];
-    const c = cand('xenium', parts.join('+') || 'stains', words.length ? `Xenium: ${words.join(', ')}` : 'Xenium', rel);
-    c.info = { stains: stains.length, cells, matrix, transcripts: tx };
+    // 10x Atera runs come as Xenium-format files (experiment.xenium says chemistry 'Atera ...'): read as Xenium, named Atera
+    const exp = cx.peek && first(f, 'experiment.xenium') ? await smallJson(cx.tree, join(rel, first(f, 'experiment.xenium'))) : null;
+    const plat = exp && /atera/i.test(`${exp.chemistry_version || ''} ${exp.panel_name || ''}`) ? 'Atera' : 'Xenium';
+    const c = cand('xenium', parts.join('+') || 'stains', words.length ? `${plat}: ${words.join(', ')}` : plat, rel);
+    if (plat === 'Atera') c.info.platform = 'atera';
+    c.info = { ...c.info, stains: stains.length, cells, matrix, transcripts: tx };
     if (stains.length) {
       ev(c, 'stain images', join(rel, mf) + '/', `${stains.length} file${stains.length > 1 ? 's' : ''}`);
       c._claimDirs.push(join(rel, mf));
@@ -515,6 +519,36 @@ function findMerscope(cx) {
   }
   return out;
 }
+
+// ---- element (AVITI24 cell profiling: Cells2Stats output, as a folder or the .tar Element sends)
+function findElement(cx) {
+  const t = cx.t, out = [];
+  for (const [rel, f] of t.files) {
+    const viz = subdir(t, rel, 'visualization');
+    const vf = viz ? t.f(join(rel, viz)) : new Map();
+    const cyto = vf.has('cyto.viz');
+    const cells = first(f, 'RawCellStats.parquet', 'RawCellStats.csv') || (first(vf, 'RawCellStats.parquet') ? `${viz}/RawCellStats.parquet` : null);
+    const run = first(f, 'RunManifest.json', 'RunManifest.csv', 'Panel.json');
+    if (!cyto && !(cells && run)) continue;
+    const zarr = viz ? subdir(t, join(rel, viz), 'multiscale_flowcell.zarr') : null;
+    const locs = viz && subdir(t, join(rel, viz), 'locations') ? [...t.f(join(rel, viz, 'locations')).keys()].filter((n) => /_locations\.json(\.gz)?$/i.test(n)) : [];
+    const parts = [...(cells && cyto ? ['cells'] : []), ...(locs.length ? ['molecules'] : [])];
+    const words = [...(zarr ? ['stain images'] : []), ...(cells ? ['cells'] : []), ...(locs.length ? ['protein dots'] : [])];
+    const c = cand('element', parts.join('+') || 'stains', `Element AVITI24: ${words.join(', ') || 'run files'}`, rel);
+    if (zarr) ev(c, 'stain images', join(rel, viz, zarr) + '/'); else lack(c, 'image');
+    if (cells) {
+      ev(c, 'cells', join(rel, cells), mb((cells.includes('/') ? vf.get(baseName(cells)) : f.get(cells)) || 0));
+      if (subdir(t, join(rel, viz || 'visualization'), 'cells')) ev(c, 'cell outlines', join(rel, viz, 'cells') + '/');
+    } else lack(c, 'cells');
+    if (locs.length) ev(c, 'protein dots', join(rel, viz, 'locations') + '/', `${locs.length} targets`); else lack(c, 'molecules');
+    if (!cyto) miss(c, 'visualization/cyto.viz (where each tile sits)', folderTodo('element'));
+    for (const d of ['visualization', 'Wells', 'CellSegmentation', 'multiqc_data', 'Logs']) { const s = subdir(t, rel, d); if (s) c._claimDirs.push(join(rel, s)); }
+    c.args.src = rel;
+    out.push(c);
+  }
+  return out;
+}
+const baseName = (p) => p.slice(p.lastIndexOf('/') + 1);
 
 // ---- cosmx
 function findCosmx(cx) {
@@ -1159,7 +1193,7 @@ export async function detect(tree, opts = {}) {
   }
   const cx = new Ctx(tree, L, ov, opts);
   let cands = [];
-  const finders = { visium: findVisium, xenium: findXenium, cosmx: findCosmx, merscope: findMerscope, stereoseq: findStereoseq, geomx: findGeomx };
+  const finders = { visium: findVisium, xenium: findXenium, cosmx: findCosmx, merscope: findMerscope, element: findElement, stereoseq: findStereoseq, geomx: findGeomx };
   for (const [k, fn] of Object.entries(finders)) {
     if (want && want !== k) continue;
     cands.push(...await fn(cx));

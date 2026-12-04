@@ -102,7 +102,7 @@ export async function runPipeline({ tree, cand, options, sink, scratch = null, b
   checkAbort();
 
   // ---- hooks for the expression export (UMAP / clusters / cell types / outlines)
-  const user = await userClustersSpec(tree, o.userClusters, log);
+  let user = await userClustersSpec(tree, o.userClusters, log);
   const rnaMarkers = o.celltypes && o.markers ? await loadMarkers(o.markers === 'auto' ? defaultMarkers('rna') : o.markers) : null;
   const protMarkers = o.celltypes && o.markers ? await loadMarkers(o.markers === 'auto' ? defaultMarkers('protein') : o.markers) : null;
   const hooks = {};
@@ -168,6 +168,11 @@ export async function runPipeline({ tree, cand, options, sink, scratch = null, b
   checkAbort();
   if (f.channel0Color) image.channels[0].color = f.channel0Color;
   nLayers = f.layers.length;
+  // the platform's own cell groups (Element: wells), as your-own-clusters CSVs, when you gave none (they go on SODA's UMAP)
+  if (!user && f.groups && f.groups.obs && f.groups.obs.length && hooks.umap) {
+    user = { layer: null, spec: { columns: null, prefix: null, suffix: null, replace: false, platform: true, obs: f.groups.obs } };
+    log(`[prepare] cell groups from the platform's files: ${f.groups.obs.map((x) => x.name).join(', ')}`);
+  }
   if (user && !user.layer && nLayers !== 1) throw new PipelineError(`your own clusters: say which layer they belong to (${f.layers.map((l) => l.key).join(', ')})`);
   if (user && user.layer && !f.layers.some((l) => l.key === user.layer)) throw new PipelineError(`your own clusters: there is no layer ${user.layer} (${f.layers.map((l) => l.key).join(', ')})`);
 
