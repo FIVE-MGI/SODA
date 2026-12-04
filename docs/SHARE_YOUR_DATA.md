@@ -8,6 +8,9 @@ Nobody needs to install anything to see your data. You install one free upload p
 Follow the steps in order. Each line is one thing to do. **Check:** lines say what you should
 see; if you see something else, look at [If something goes wrong](#if-something-goes-wrong).
 
+**Words in `<` `>`** stand for your own details: replace them, including the `<` and `>`.
+For example, `https://<your GitHub name>.github.io` becomes `https://smithlab.github.io`.
+
 **To look at your data yourself** (on your computer; nothing is uploaded):
 
 1. [Make your site](#step-1-make-your-own-copy-of-soda-and-turn-on-its-website) on GitHub (no data goes there).
@@ -303,21 +306,34 @@ you need the folder's address.
 
 **Amazon AWS S3:**
 
-1. Create a bucket (a top-level folder).
-2. Upload your `export` folder into it: the bucket's **Upload → Add folder**, or the command
-   `aws s3 sync "<path to>/export" s3://<bucket>/export/`.
-3. **Permissions** → untick **Block all public access** → save.
-4. **Permissions → Bucket policy → Edit**, paste this with your bucket's name, **Save changes**:
+1. Create a bucket (a top-level folder): open https://console.aws.amazon.com/s3/ and click
+   **Create bucket**.
+   1. Bucket name: small letters, digits and `-`, and nobody else may have it, e.g.
+      `smithlab-soda`. Write down the **AWS Region** shown on the same page, e.g. `us-east-2`.
+   2. Under **Block Public Access settings for this bucket**, untick **Block all public
+      access**, then tick the box that says you understand the bucket may become public.
+   3. Click **Create bucket**.
+2. Upload your `export` folder into it: open the bucket, click **Upload → Add folder**, choose
+   `export`, then click **Upload**. Or use the command
+   `aws s3 sync "<path to>/export" s3://<bucket>/export/`, e.g.
+   `aws s3 sync "D:/soda/export" s3://smithlab-soda/export/`.
+3. Click the bucket's **Permissions** tab, then **Bucket policy → Edit**. Paste this, replace
+   `<bucket>` with your bucket's name, and click **Save changes**:
    ```json
    {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": "*",
-     "Action": "s3:GetObject", "Resource": "arn:aws:s3:::<your-bucket>/*"}]}
+     "Action": "s3:GetObject", "Resource": "arn:aws:s3:::<bucket>/*"}]}
    ```
-5. **Permissions → Cross-origin resource sharing (CORS) → Edit**, paste, **Save changes**:
+   e.g. `"Resource": "arn:aws:s3:::smithlab-soda/*"` (keep the `/*` at the end).
+4. On the same **Permissions** tab, **Cross-origin resource sharing (CORS) → Edit**. Paste this,
+   replace `<your GitHub name>`, and click **Save changes**:
    ```json
    [{ "AllowedOrigins": ["https://<your GitHub name>.github.io"], "AllowedMethods": ["GET", "HEAD"],
       "AllowedHeaders": ["*"], "ExposeHeaders": ["Content-Range", "Content-Length"], "MaxAgeSeconds": 3600 }]
    ```
-6. Your storage folder address: `https://<bucket>.s3.<region>.amazonaws.com/export/`
+   e.g. `"AllowedOrigins": ["https://smithlab.github.io"]`, in small letters, with nothing after
+   `.io` (no `/SODA/`, no `/` at the end).
+5. Your storage folder address: `https://<bucket>.s3.<region>.amazonaws.com/export/`, e.g.
+   `https://smithlab-soda.s3.us-east-2.amazonaws.com/export/`
 
 **Google Cloud Storage:**
 
