@@ -22,7 +22,7 @@ Forward slashes in paths work on Windows too. **Unzip a zipped output into a fol
 5. Choose the folder to save in. Do not close or reload the browser tab until it says **All done**.
    The folder's `datasets.json` lists every dataset saved there, so one link opens them all.
 6. Upload the folder you saved to, then open it in SODA:
-   [SHARE_YOUR_DATA.md, steps 4 to 6](SHARE_YOUR_DATA.md#step-4-upload-the-folder-to-your-cloud-storage).
+   [SHARE_YOUR_DATA.md, Steps 4 to 7](SHARE_YOUR_DATA.md#step-4-upload-the-folder-to-your-cloud-storage).
 
 To look at it first on this computer: **Open a folder on this computer** (bottom of the dataset
 list) → pick the folder you saved to ([REFERENCE.md](REFERENCE.md#look-at-an-export-on-your-own-computer)).

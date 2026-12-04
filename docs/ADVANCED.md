@@ -252,7 +252,7 @@ The folder stays private; the link carries a read-only pass. On Azure:
 1. Open the container → **Shared access tokens**.
 2. Set Permissions to **Read** only, and an expiry date.
 3. Click **Generate SAS token and URL**.
-4. Put the folder address with the pass after `?data=`.
+4. Put the storage folder address with the pass after `?data=`.
 
 **Anyone with the link can read the folder until the pass expires.** Send it like a password.
 Never put it in a paper or in `config.js`. **Copy link to this view** keeps the pass.

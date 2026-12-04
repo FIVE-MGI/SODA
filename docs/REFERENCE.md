@@ -41,7 +41,7 @@ How to use each control, plus requirements and browsers. New to SODA? Start with
 - **Save and load:** **Save JSON** saves the view, drawn shapes and settings (seed included) to a file; **Load JSON** puts it back.
 - **Save CSV** saves the Draw a region UMAP: one row per bin with its shape, UMAP position and cluster.
 - **Shapes:** tick shapes (none ticked: all), then **Save GeoJSON**, **Load GeoJSON** or **Save barcodes (CSV)** ([barcode lists](ADVANCED.md#barcode-and-cell-id-lists)).
-- **Copy link** copies an address that opens this view.
+- **Copy link to this view** copies an address that opens this view.
 - **Compare side by side:** opens another dataset in a second window. **Link views** moves them together; **Link from here** keeps the current offset; **Line up centres** matches the middles. Up to four windows.
 - **Dataset details:** image size, pixel size, bins and genes per layer.
 
@@ -50,7 +50,7 @@ How to use each control, plus requirements and browsers. New to SODA? Start with
 **Prompts you may see**
 
 - Heatmap and violin asks before downloading more than 30 MB of gene files on a phone (150 MB on a computer). The volcano asks above 40 MB on a phone (300 MB on a computer).
-- A link is kept to about 2,000 characters; the message under **Copy link** says what was left out.
+- A link is kept to about 2,000 characters; the message under **Copy link to this view** says what was left out.
 
 ## Clustering and the whole-section UMAP
 
@@ -67,8 +67,7 @@ To turn parts off, add to `prepare.py export`:
 |---|---|
 | `--no-umap` | the UMAP and Leiden clusters (and so the suggested names) |
 
-To compute it again, delete `expr/<layer>/umap/` and export again. The settings are in
-`web/SpatialViewer/sectionumap.py`.
+To compute it again, delete `expr/<layer>/umap/` and export again.
 
 ## Suggested cluster names (marker lists)
 

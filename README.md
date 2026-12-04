@@ -12,8 +12,8 @@ with SODA, open in Chrome with nothing to install: **https://gliaportal.mgifive.
 
 ## Your own data
 
-**Start here: [docs/SHARE_YOUR_DATA.md](docs/SHARE_YOUR_DATA.md)** (nothing to
-install). Steps 1 to 3 let you look at your data on your computer; Steps 4 to 7 share it: upload
+**Start here: [docs/SHARE_YOUR_DATA.md](docs/SHARE_YOUR_DATA.md)** (no Python or terminal
+needed). Steps 1 to 3 let you look at your data on your computer; Steps 4 to 7 share it: upload
 it to your cloud storage and share the link.
 
 ## More

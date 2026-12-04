@@ -2,7 +2,8 @@
 
 At the end of this guide you have **your own SODA website**, at an address such as
 `https://smithlab.github.io/smithlab-soda/SODA/` (that is `https://<your GitHub name>.github.io/<repository
-name>/SODA/`), that shows your data to anyone with the link.
+name>/SODA/`; a repository is a project folder on GitHub, and you make one in Step 1), that shows
+your data to anyone with the link.
 Nobody needs to install anything to see your data. You install one free upload program (Step 4).
 
 Follow the steps in order. Each line is one thing to do. **Check:** lines say what you should
@@ -45,7 +46,7 @@ microscope image, so SODA shows a grey map of where the molecules are instead.
 ## Before you start: who may see the data?
 
 Anyone with your site's address can see **and download** your data. Use this guide only for
-data that may be public (your IRB and data-use agreements decide). Before you upload, check
+data that may be public (your IRB, or ethics board, and data-use agreements decide). Before you upload, check
 these for names, initials, birth dates, record numbers and study codes:
 
 - the dataset name and title, and the folder and file names;
@@ -83,7 +84,7 @@ nothing is uploaded.
 9. Click **Pages** (left).
 10. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 
-   ![Settings, then Pages, then Source: GitHub Actions](images/github_pages_source.png)
+    ![Settings, then Pages, then Source: GitHub Actions](images/github_pages_source.png)
 
 11. Click **Actions** (top).
 12. Click **pages** (left).
@@ -213,6 +214,8 @@ Your **storage folder address** is the address of that uploaded folder. Write it
 https://<storage account name>.blob.core.windows.net/soda/export/
 ```
 
+(`soda` is the container from line 11; `export` is the folder you uploaded.)
+
 <a id="step-4-let-your-site-read-your-storage-cors-once"></a>
 
 ## Step 5. Let anyone read it, and let your site read it (once)
@@ -236,7 +239,8 @@ https://<storage account name>.blob.core.windows.net/soda/export/
    |---|---|---|---|---|
    | `https://<your GitHub name>.github.io` | `GET`, `HEAD` | `*` | `*` | `3600` |
 
-   Type the origin in small letters, with nothing after `.io` (no `/SODA/`, no `/` at the end).
+   The address in the first column (the origin) must be in small letters, with nothing after `.io`
+   (no `/SODA/`, no `/` at the end).
 
    ![The Blob service tab of Resource sharing (CORS), with the allowed origin and methods](images/azure_cors.png)
 
@@ -292,7 +296,7 @@ Every later change you commit updates the site by itself.
 
 For an address like `https://soda.yourlab.org/SODA/`:
 
-1. Ask your IT for a **CNAME record**: name `soda`, pointing to `<your GitHub name>.github.io`.
+1. Ask your IT for a **CNAME record** (a DNS entry that points your name at GitHub): name `soda`, pointing to `<your GitHub name>.github.io`.
 2. In your copy: **Settings → Pages → Custom domain**, type `soda.yourlab.org`, click **Save**.
 3. When GitHub has checked it (minutes to a day), tick **Enforce HTTPS**.
 4. Add `https://soda.yourlab.org` as a second origin in your CORS rule (Step 5).
@@ -440,8 +444,8 @@ Still stuck: open a [GitHub issue](https://github.com/FIVE-MGI/SODA/issues).
 
 ## Other ways
 
-- **No GitHub:** after Steps 2 to 5, add your storage folder address after `?data=` on the
-  FIVE lab's examples page:
+- **No GitHub:** do Steps 2 to 5, but in Step 2 open https://gliaportal.mgifive.org/SODA-examples/
+  instead of your site. Then add your storage folder address after `?data=` on that page:
   `https://gliaportal.mgifive.org/SODA-examples/?data=https://smithlabsoda.blob.core.windows.net/soda/export/`.
   Your CORS rule must then also allow `https://gliaportal.mgifive.org`.
 - **Your own web server, a link with a read pass, more:**
