@@ -22,16 +22,16 @@ importScripts("leiden.js?v=20261102a");
 importScripts("umapfit.js?v=20261117b");
 const LEIDEN_WORKER = "leiden_worker.js?v=20261117a";
 const now = () => performance.now();
-// umap-js (pinned in libs.js) from the CDN. importScripts has no integrity check of its own, so fetch() checks
-// the hash first; the script then comes from the browser's cache. Loaded before the first job.
+// umap-js (pinned and vendored in libs.js). importScripts has no integrity check of its own, so fetch()
+// checks the hash first; the script then comes from the browser's cache. Loaded before the first job.
 const umapReady = (async () => {
   const L = SODA_LIBS.umap;
   try {
-    const r = await fetch(L.cdn, { mode: "cors", credentials: "omit", integrity: L.sri });
-    if (r.ok) { await r.arrayBuffer(); importScripts(L.cdn); return "cdn"; }
+    const r = await fetch(L.url, { mode: "same-origin", credentials: "same-origin", integrity: L.sri });
+    if (r.ok) { await r.arrayBuffer(); importScripts(L.url); return "local"; }
   } catch (e) { /* the try below says why */ }
-  importScripts(L.cdn);                        // the last try: its error says why (offline, blocked)
-  return "cdn";
+  importScripts(L.url);                        // the last try: its error says why (offline, blocked)
+  return "local";
 })();
 umapReady.catch(() => {});                     // reported with the first job
 

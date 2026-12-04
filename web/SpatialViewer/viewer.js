@@ -13,7 +13,7 @@
   const $ = (id) => document.getElementById(id);
 
   if (!window.deck) {
-    $("status").textContent = "deck.gl failed to load (no internet, or a blocker stopped cdn.jsdelivr.net)";
+    $("status").textContent = "deck.gl failed to load (the local drawing library did not arrive)";
     $("status").hidden = false; $("status").classList.add("err");
     return;
   }
@@ -390,6 +390,14 @@
   // page then opens it with no ?data= on the link. That one is the site owner's choice, so it
   // is allowed even where links from outside are not. A ?data= on the link still wins.
   const DATA_LINKS = cfg.allowDataLinks !== undefined ? !!cfg.allowDataLinks : !TOKEN_URL;
+  // A static export is a developer fixture, not a public data-sharing mechanism. On a hosted
+  // viewer it must never replace the configured/private data source: otherwise a link can point
+  // the page at an arbitrary folder without going through the password/token flow. Keep it for
+  // loopback development and browser tests, where the folder is intentionally local.
+  const STATIC_ROOT = (params.get("static") || "").trim();
+  const STATIC_LINKS = /^(?:localhost|127(?:\.\d{1,3}){3}|::1)$/i.test(location.hostname);
+  const STATIC_ERROR = STATIC_ROOT && !STATIC_LINKS
+    ? "static links are only available on localhost (use a password-protected data source on a hosted viewer)" : "";
   // site.js (kept in git, unlike config.js): the folder a page published straight from the
   // repository opens when nothing names one; it never overrides a link, ?static= or config.js.
   const SITE_DATA = (() => {
@@ -924,9 +932,9 @@
       : `${(e && e.binSizeUm) ? `${e.binSizeUm.toLocaleString()} µm` : "each"} square`;
     if (isProt()) {
       const none = umap ? " Grey dots: below the left handle of every marker shown." : "";
-      const names = on.map((g) => g.name).join(", ");
+      const names = on.map((g) => escHtml(g.name)).join(", ");
       el.innerHTML = S.genePalette === "genes"
-        ? `<div class="genes">${on.map((g) => `<span class="g"><i style="background:${g.hex}"></i>${g.name}</span>`).join("")}</div>` +
+        ? `<div class="genes">${on.map((g) => `<span class="g"><i style="background:${g.hex}"></i>${escHtml(g.name)}</span>`).join("")}</div>` +
           `<div class="note">Mean marker intensity per ${um}: ${umap ? "grey" : "clear"} = at or below the left handle, full colour = at the right handle.` +
           (on.length > 1 ? " Where markers overlap the colours mix." : "") + `</div>`
         : `<div class="ramp"><span>low</span><i style="background:${rampCss(S.genePalette)}"></i><span>high</span></div>` +
@@ -938,7 +946,7 @@
     const none = umap ? " Grey dots: none of these genes." : "";
     if (S.genePalette === "genes") {
       el.innerHTML =
-        `<div class="genes">${on.map((g) => `<span class="g"><i style="background:${inkCss(g.hex)}"></i>${g.name}</span>`).join("")}</div>` +
+        `<div class="genes">${on.map((g) => `<span class="g"><i style="background:${inkCss(g.hex)}"></i>${escHtml(g.name)}</span>`).join("")}</div>` +
         `<div class="note">pale = few transcripts, saturated = many, per ${um}.` +
         (on.length > 1 ? " Where genes overlap the colors mix and darken." : "") + none + `</div>`;
     } else {
@@ -946,8 +954,8 @@
         `<div class="ramp"><span>low</span><i style="background:${rampCss(S.genePalette)}"></i><span>high</span></div>` +
         `<div class="note">` +
         (on.length > 1
-          ? `transcripts per ${um}, averaged over ${on.length} genes (${on.map((g) => g.name).join(", ")})`
-          : `${on[0].name} transcripts per ${um}`) + `.${none}</div>`;
+          ? `transcripts per ${um}, averaged over ${on.length} genes (${on.map((g) => escHtml(g.name)).join(", ")})`
+          : `${escHtml(on[0].name)} transcripts per ${um}`) + `.${none}</div>`;
     }
     el.hidden = false;
   }
@@ -1673,7 +1681,7 @@
       row.innerHTML = `
         <input class="cb" type="checkbox" ${ch.visible ? "checked" : ""} />
         <input class="col" type="color" value="${ch.hex}" />
-        <span class="name" title="${ch.name}">${ch.name}</span>
+        <span class="name" title="${escHtml(ch.name)}">${escHtml(ch.name)}</span>
         <span class="ch-btns"><button class="x adj" type="button" aria-expanded="false" title="Gamma and colour map">γ</button><button class="x reset" title="reset the display range, gamma and colour map">reset</button></span>
         <div class="range"></div>
         <div class="ch-adj" hidden>
@@ -1842,8 +1850,8 @@
     hits.forEach((g, i) => {
       const d = document.createElement("div");
       const on = S.genes.some((x) => x.name === g.n);
-      d.innerHTML = prot ? `<span>${g.n}</span><small>${on ? "shown" : ""}</small>`
-        : `<span>${g.n}</span><small>${Math.round(g.t).toLocaleString()} ${countUnit()}</small>`;
+      d.innerHTML = prot ? `<span>${escHtml(g.n)}</span><small>${on ? "shown" : ""}</small>`
+        : `<span>${escHtml(g.n)}</span><small>${Math.round(g.t).toLocaleString()} ${countUnit()}</small>`;
       if (i === 0) d.classList.add("hot");
       d.onmousedown = (e) => { e.preventDefault(); addGene(g.n); };
       box.appendChild(d);
@@ -1892,7 +1900,7 @@
       row.innerHTML = `
         <input class="cb" type="checkbox" ${g.visible === false ? "" : "checked"} />
         <input class="col" type="color" value="${g.hex}" />
-        <span class="name" title="${g.name}">${g.name}</span>
+        <span class="name" title="${escHtml(g.name)}">${escHtml(g.name)}</span>
         <button class="rm x" title="remove">×</button>
         <div class="range"></div>`;
       row.querySelector(".x").onclick = () => { S.genes = S.genes.filter((x) => x !== g); buildGeneUI(); render(); };
@@ -2028,12 +2036,12 @@
       for (let i = 0; i < g.n; i++)
         if (regionAt(g.positions[2 * i], g.positions[2 * i + 1]) === sel) { sum += g.values[i]; k++; }
       return `<div style="display:flex;justify-content:space-between;gap:12px">` +
-        `<span><i style="display:inline-block;width:8px;height:8px;background:${g.hex};margin-right:5px"></i>${g.name}</span>` +
+        `<span><i style="display:inline-block;width:8px;height:8px;background:${g.hex};margin-right:5px"></i>${escHtml(g.name)}</span>` +
         `<span>${k.toLocaleString()} ${wd().bins} · ${(k ? sum / k : 0).toFixed(2)} mean</span></div>`;
     }).join("");
     el.innerHTML =
       `<div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:4px">` +
-      `<b>${meta ? meta.name : "region " + sel}</b>` +
+      `<b>${meta ? escHtml(meta.name) : "region " + sel}</b>` +
       `<a href="#" id="regionClear" style="color:#8fb6ff;text-decoration:none">clear ✕</a></div>` +
       (rows || `<div style="opacity:.7">add a gene to see its expression in this region</div>`);
     el.hidden = false;
@@ -4938,7 +4946,7 @@
         const codes = new Uint16Array(buf);
         const lut = o.categories.map((_, i) => liftForDark(o.colors && o.colors[i] ? hexToRgb255(o.colors[i]) : catColor(i)));
         for (let i = 0; i < R.n; i++) { const c = lut[codes[i]] || [128, 128, 128]; const k = i * 4; colors[k] = c[0]; colors[k + 1] = c[1]; colors[k + 2] = c[2]; colors[k + 3] = 255; }
-        leg.innerHTML = o.categories.map((c, i) => `<div class="leg"><i style="background:rgb(${lut[i].join(",")})"></i><span>${c}</span><small>${(o.counts[i] || 0).toLocaleString()}</small></div>`).join("");
+        leg.innerHTML = o.categories.map((c, i) => `<div class="leg"><i style="background:rgb(${lut[i].join(",")})"></i><span>${escHtml(c)}</span><small>${(o.counts[i] || 0).toLocaleString()}</small></div>`).join("");
         // Placement depends on how big a label is in UMAP units, which depends on
         // the fitted zoom - and at this point the panel has not been laid out yet
         // (clientWidth is still 0 on a first open). Keep the inputs and let
@@ -4969,7 +4977,7 @@
     box.innerHTML = "";
     hits.forEach((g, i) => {
       const d = document.createElement("div");
-      d.innerHTML = `<span>${g.n}</span><small>${(g.p * 100).toFixed(1)}% of cells</small>`;
+      d.innerHTML = `<span>${escHtml(g.n)}</span><small>${(g.p * 100).toFixed(1)}% of cells</small>`;
       if (i === 0) d.classList.add("hot");
       d.onmousedown = (e) => { e.preventDefault(); addRnaGene(g.n); };
       box.appendChild(d);
@@ -5040,7 +5048,7 @@
       row.className = "chan";
       const sw = R.palette === "genes" ? inkCss(g.hex) : rampCss(R.palette);
       row.innerHTML = `<input class="cb" type="checkbox" ${g.visible === false ? "" : "checked"} /><span class="col sw" style="background:${sw}"></span>
-        <span class="name" title="${g.name}">${g.name}</span><button class="rm x" title="remove">×</button><div class="range"></div>`;
+        <span class="name" title="${escHtml(g.name)}">${escHtml(g.name)}</span><button class="rm x" title="remove">×</button><div class="range"></div>`;
       row.querySelector(".x").onclick = () => { R.genes = R.genes.filter((x) => x !== g); buildRnaGeneUI(); renderRna(); };
       const step = g.vmax > 20 ? 0.5 : 0.05;
       rangeSlider(row.querySelector(".range"), {
@@ -5197,12 +5205,12 @@
       views.push(new OrthographicView({ id: `umap-${i}`, ...box, flipY: false, controller: ctl }));
       const style = `left:${box.x};top:${box.y};width:${box.width};height:${box.height}`;
       if (i === 0) {
-        labels.push(`<div class="umap-cell" style="${style}"><div class="t">${R.colorBy ? `Color: ${R.colorBy}` : "All cells"}</div></div>`);
+        labels.push(`<div class="umap-cell" style="${style}"><div class="t">${R.colorBy ? `Color: ${escHtml(R.colorBy)}` : "All cells"}</div></div>`);
       } else if (dens) {
-        const names = shown.map((g) => g.name).join(" + ");
+        const names = shown.map((g) => escHtml(g.name)).join(" + ");
         // say what the colors mean, same as the slide view's key
         const key = R.palette === "genes"
-          ? `<div class="genes">${shown.map((g) => `<span class="g"><i style="background:${inkCss(g.hex)}"></i>${g.name}</span>`).join("")}</div>` +
+          ? `<div class="genes">${shown.map((g) => `<span class="g"><i style="background:${inkCss(g.hex)}"></i>${escHtml(g.name)}</span>`).join("")}</div>` +
             `<div class="note">pale = few cells expressing, saturated = many` +
             (shown.length > 1 ? ". Where genes overlap the colors mix and darken." : "") + `</div>`
           : `<div class="ramp"><span>low</span><i style="background:${rampCss(R.palette)}"></i><span>high</span></div>` +
@@ -5213,7 +5221,7 @@
       } else {
         const g = shown[i - 1];
         const sw = R.palette === "genes" ? inkCss(g.hex) : rampCss(R.palette);
-        labels.push(`<div class="umap-cell" style="${style}"><div class="t">${g.name} <small>${(g.frac * 100).toFixed(1)}% expressing</small></div>` +
+        labels.push(`<div class="umap-cell" style="${style}"><div class="t">${escHtml(g.name)} <small>${(g.frac * 100).toFixed(1)}% expressing</small></div>` +
           `<div class="cbar"><span>${g.min.toFixed(2)}</span><i style="background:${sw}"></i><span>${g.max.toFixed(2)}</span></div></div>`);
       }
     }
@@ -5297,6 +5305,7 @@
     return "";
   }
   async function openDatasetNow(id) {
+    if (STATIC_ERROR) { status(`Cannot open the data link: ${STATIC_ERROR}.`, true); return; }
     if (dsPicker) dsPicker.setValue(id);           // whoever asked (the picker, ?ds=, the console): the picker shows it
     // This open is now the only one that counts (see liveSource): the one before it stops at
     // its next await, its downloads are cancelled, and so is a layer switch still under way.
@@ -5690,6 +5699,7 @@
 
   async function init() {
     sheetEvents();                                  // first, so the controls open even if loading fails
+    if (STATIC_ERROR) { status(`Cannot open the data link: ${STATIC_ERROR}.`, true); return; }
     initDeck();
     binQcInit();
     outlinesInit();
@@ -5722,7 +5732,7 @@
     S.datasets = Object.keys(cfgSets).map((id) => ({ id, label: cfgSets[id].label || id,
       group: cfgSets[id].group, base: cfgSets[id].base, tags: cfgSets[id].tags }));
     // ?static=<root>&ds=<id> can open an exported dataset that is not in config.js yet
-    if (params.get("static") && params.get("ds") && !S.datasets.some((d) => d.id === params.get("ds")))
+    if (STATIC_ROOT && params.get("ds") && !S.datasets.some((d) => d.id === params.get("ds")))
       S.datasets.push({ id: params.get("ds"), label: `${params.get("ds")} (local export)` });
     let dataTitle = "", dataByline = "", dataPaper = "", dataDefault = "";
     if (DATA && DATA.error) { status(`Cannot open the data link: ${DATA.error}.`, true); return; }

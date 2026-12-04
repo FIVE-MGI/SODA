@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <title>SODA</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <!-- Scripts only from this site and the CDN, never from data: a dataset folder named in a
+  <!-- Scripts only from this site, never from data: a dataset folder named in a
        ?data= link can be anyone's, and this keeps its text from running as code here.
        Data, images and tiles may come from any host (connect-src / img-src *).
        worker-src 'self' also covers sw.js (it removes the service worker of the old offline use). -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src * data: blob:; connect-src * data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src * data: blob:; connect-src * data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'" />
   <link href="styles.css?v=20261119s3" rel="stylesheet" />
   <link href="volcano.css?v=20261111a" rel="stylesheet" />
   <link href="plots.css?v=20261111a" rel="stylesheet" />
@@ -289,7 +289,7 @@
   </div>
   <!-- first, so it also catches a script below that fails to load; draws nothing unless the address has &diag=1 -->
   <script src="diag.js?v=20261119s3"></script>
-  <!-- deck.gl: libs.js writes its CDN tag, pinned by version and SHA-384 (the browser refuses a file that differs) -->
+  <!-- deck.gl: libs.js writes its local tag, pinned by version and SHA-384 (the browser refuses a file that differs) -->
   <script src="libs.js?v=20261201v1"></script>
   <script src="site.js?v=20261201p1"></script>
   <script src="config.js?v=20261002e"></script>

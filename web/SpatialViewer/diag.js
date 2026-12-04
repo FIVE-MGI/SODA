@@ -237,8 +237,8 @@
       add("Online / cookies / https", `${navigator.onLine ? "yes" : "NO"} / ${navigator.cookieEnabled ? "yes" : "NO"} / ${window.isSecureContext ? "yes" : "no"}`);
 
       head("Graphics");
-      add("deck.gl", window.deck ? `loaded, version ${window.deck.VERSION || "?"}, from cdn.jsdelivr.net` : "NOT loaded (the drawing library did not arrive: offline, or blocked)", window.deck ? "good" : "bad");
-      if (!window.deck) verdicts.push("deck.gl (the drawing library, from cdn.jsdelivr.net) did not load: a content blocker or the network stopped it");
+      add("deck.gl", window.deck ? `loaded, version ${window.deck.VERSION || "?"}, from this site` : "NOT loaded (the local drawing library did not arrive)", window.deck ? "good" : "bad");
+      if (!window.deck) verdicts.push("deck.gl (the local drawing library) did not load: the script is missing or blocked");
       const gl = glInfo();
       if (!gl) verdicts.push("this browser has no WebGL2, which the map needs");
       const hasCIB = typeof createImageBitmap === "function";

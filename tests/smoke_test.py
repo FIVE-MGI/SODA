@@ -1057,14 +1057,24 @@ def check_libs(c: Checker):
     names = [s.split("?")[0] for s in srcs]
     c.ok(all(n in names for n in ("libs.js", "diag.js", "config.js", "viewer.js"))
          and names.index("diag.js") < names.index("libs.js") < names.index("config.js") < names.index("viewer.js"),
-         "index.html: diag.js, then libs.js (it writes the CDN tag), before config.js and viewer.js")
-    c.ok(not any("cdn.jsdelivr.net" in s for s in srcs), "index.html names no CDN script itself (libs.js writes the fallback)")
-    c.ok("cdn.jsdelivr.net/npm/" in js["libs.js"] and "integrity=" in js["libs.js"] and 'crossorigin="anonymous"' in js["libs.js"],
-         "libs.js: the CDN fallback carries the same SHA-384 (integrity, crossorigin)")
+         "index.html: diag.js, then libs.js (it writes the local deck.gl tag), before config.js and viewer.js")
+    c.ok(not any("cdn.jsdelivr.net" in s for s in srcs), "index.html names no CDN script")
+    c.ok("cdn.jsdelivr.net" not in js["libs.js"] and "integrity=" in js["libs.js"] and 'crossorigin="anonymous"' in js["libs.js"]
+         and all(isinstance(L.get("local"), str) and L["local"].startswith("vendor/") for L in libs.values()),
+         "libs.js: the vendored scripts carry the same SHA-384 (integrity, crossorigin)")
     csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', html)
     csp = csp.group(1) if csp else ""
-    c.ok("script-src 'self' https://cdn.jsdelivr.net;" in csp and "worker-src 'self' blob:;" in csp and "unsafe-eval" not in csp,
-         f"index.html: the Content-Security-Policy is no wider than before (no 'unsafe-eval', no 'wasm-unsafe-eval'): {csp[:120]}")
+    c.ok("script-src 'self';" in csp and "https://cdn.jsdelivr.net" not in csp and "worker-src 'self' blob:;" in csp and "unsafe-eval" not in csp,
+         f"index.html: scripts are same-origin only (no CDN, 'unsafe-eval' or 'wasm-unsafe-eval'): {csp[:120]}")
+    v = js["viewer.js"]
+    c.ok("STATIC_LINKS = /^(?:localhost|127(?:\\.\\d{1,3}){3}|::1)$/i.test(location.hostname)" in v
+         and "STATIC_ERROR" in v and "static links are only available on localhost" in v,
+         "viewer.js: hosted pages reject ?static= before opening a dataset")
+    c.ok('title="${ch.name}"' not in v and '>${ch.name}</span>' not in v and '>${g.n}</span>' not in v
+         and 'title="${g.name}">${g.name}' not in v and '>${g.name} <small>' not in v
+         and '${meta ? meta.name' not in v and '${c}</span>' not in v
+         and 'const names = shown.map((g) => g.name)' not in v,
+         "viewer.js: manifest-controlled labels are escaped before innerHTML")
     for f in ("libs.js", "sw.js"):
         t = js[f]
         c.ok(not re.search(r"""\beval\(|new Function\(|setTimeout\(\s*["'`]""", t) and "javascript:" not in t,
@@ -1100,7 +1110,8 @@ def check_libs(c: Checker):
          "sw.js: deletes only this folder's soda-app: / soda-lib: / soda-data: caches, unregisters itself, answers no request")
     c.ok("navigator.serviceWorker.register" not in js["viewer.js"] and "r.update()" in js["viewer.js"],
          "viewer.js registers no service worker; it only asks an old one to update (to sw.js, which removes it)")
-    c.ok(not (APP / "vendor.py").exists() and "vendor" not in js["libs.js"], "no vendor/ copy of the libraries: the CDN only")
+    c.ok(all((APP / L["local"]).exists() and (APP / L["local"]).stat().st_size == L["bytes"] for L in libs.values()),
+         "vendor/: the pinned deck.gl and umap-js files are present with the manifest byte counts")
 
 
 # ------------------------------------------------------------------ main
