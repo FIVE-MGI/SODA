@@ -2,8 +2,13 @@
 
 What is in each version of SODA, in plain words. The details are in the [docs](README.md#more).
 
-## Unreleased
+## 0.12.0 (7 December 2026): Atera and Element
 
+- **Prepare reads 10x Atera** output (the Xenium-style output folder; whole transcriptome works, it is just slower) and labels it Atera.
+- **Prepare reads Element AVITI24** cell profiling output (Cells2Stats): the stain image, cells with their protein counts, cell and nucleus outlines, and the polonies of each protein. Wells, well labels and guide genes become cell groups. Unassigned polonies and per-nucleus counts are left out.
+- A `.zip`, `.tar` or `.tar.gz` download can go into Prepare as it is.
+- New example dataset: Atera whole transcriptome preview, human breast cancer (10x Genomics, CC BY 4.0).
+- Safer hosted pages: a `?static=` link only works on this computer (localhost), so a link cannot point a hosted page at another data folder; names from a dataset (genes, channels, clusters) are shown as text, never run as page code; deck.gl and umap-js now load from the page's own folder instead of a CDN.
 - **Prepare** is the first tab, above View.
 - The UMAP has its own dot size and opacity sliders, apart from the tissue's; each slider says which it changes.
 - No View: Normal / Density menu: the shape follows the data. Cells are each cell (Cell shapes: Outlines or Dots; before, they could show up as grid squares), grid bins (Visium HD, Stereo-seq) are squares, Visium spots are dots.
