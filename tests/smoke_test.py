@@ -1067,7 +1067,7 @@ def check_libs(c: Checker):
     c.ok("script-src 'self';" in csp and "https://cdn.jsdelivr.net" not in csp and "worker-src 'self' blob:;" in csp and "unsafe-eval" not in csp,
          f"index.html: scripts are same-origin only (no CDN, 'unsafe-eval' or 'wasm-unsafe-eval'): {csp[:120]}")
     v = js["viewer.js"]
-    c.ok("STATIC_LINKS = /^(?:localhost|127(?:\\.\\d{1,3}){3}|::1)$/i.test(location.hostname)" in v
+    c.ok("STATIC_LINKS = /^(?:localhost|127(?:\\.\\d{1,3}){3}|\\[::1\\])$/i.test(location.hostname)" in v
          and "STATIC_ERROR" in v and "static links are only available on localhost" in v,
          "viewer.js: hosted pages reject ?static= before opening a dataset")
     c.ok('title="${ch.name}"' not in v and '>${ch.name}</span>' not in v and '>${g.n}</span>' not in v
