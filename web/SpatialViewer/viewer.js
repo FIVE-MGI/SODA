@@ -395,7 +395,7 @@
   // the page at an arbitrary folder without going through the password/token flow. Keep it for
   // loopback development and browser tests, where the folder is intentionally local.
   const STATIC_ROOT = (params.get("static") || "").trim();
-  const STATIC_LINKS = /^(?:localhost|127(?:\.\d{1,3}){3}|::1)$/i.test(location.hostname);
+  const STATIC_LINKS = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(location.hostname);
   const STATIC_ERROR = STATIC_ROOT && !STATIC_LINKS
     ? "static links are only available on localhost (use a password-protected data source on a hosted viewer)" : "";
   // site.js (kept in git, unlike config.js): the folder a page published straight from the
@@ -934,7 +934,7 @@
       const none = umap ? " Grey dots: below the left handle of every marker shown." : "";
       const names = on.map((g) => escHtml(g.name)).join(", ");
       el.innerHTML = S.genePalette === "genes"
-        ? `<div class="genes">${on.map((g) => `<span class="g"><i style="background:${g.hex}"></i>${escHtml(g.name)}</span>`).join("")}</div>` +
+        ? `<div class="genes">${on.map((g) => `<span class="g"><i style="background:${escHtml(g.hex)}"></i>${escHtml(g.name)}</span>`).join("")}</div>` +
           `<div class="note">Mean marker intensity per ${um}: ${umap ? "grey" : "clear"} = at or below the left handle, full colour = at the right handle.` +
           (on.length > 1 ? " Where markers overlap the colours mix." : "") + `</div>`
         : `<div class="ramp"><span>low</span><i style="background:${rampCss(S.genePalette)}"></i><span>high</span></div>` +
@@ -1075,7 +1075,7 @@
     hits.forEach((g, i) => {
       const d = document.createElement("div");
       const on = S.mol.genes.some((x) => x.name === g.n);
-      d.innerHTML = `<span>${escHtml(g.n)}</span><small>${on ? "shown · " : ""}${g.c.toLocaleString()}</small>`;
+      d.innerHTML = `<span>${escHtml(g.n)}</span><small>${on ? "shown · " : ""}${escHtml(g.c.toLocaleString())}</small>`;
       if (i === 0) d.classList.add("hot");
       d.onmousedown = (e) => { e.preventDefault(); addMolGene(g.n); };
       box.appendChild(d);
@@ -1116,7 +1116,7 @@
       row.className = "chan" + (g.visible ? "" : " off");
       row.innerHTML = `
         <input class="cb" type="checkbox" ${g.visible ? "checked" : ""} title="${g.n.toLocaleString()} molecules" />
-        <input class="col" type="color" value="${g.hex}" />
+        <input class="col" type="color" value="${escHtml(g.hex)}" />
         <span class="name" title="${escHtml(g.name)}: ${g.n.toLocaleString()} molecules">${escHtml(g.name)} <small class="muted">${g.n.toLocaleString()}</small></span>
         <button class="rm x" title="remove">×</button>`;
       row.querySelector(".x").onclick = () => { M.genes = M.genes.filter((x) => x !== g); buildMolUI(); render(); };
@@ -1680,7 +1680,7 @@
       row.className = "chan" + (ch.visible ? "" : " off");
       row.innerHTML = `
         <input class="cb" type="checkbox" ${ch.visible ? "checked" : ""} />
-        <input class="col" type="color" value="${ch.hex}" />
+        <input class="col" type="color" value="${escHtml(ch.hex)}" />
         <span class="name" title="${escHtml(ch.name)}">${escHtml(ch.name)}</span>
         <span class="ch-btns"><button class="x adj" type="button" aria-expanded="false" title="Gamma and colour map">γ</button><button class="x reset" title="reset the display range, gamma and colour map">reset</button></span>
         <div class="range"></div>
@@ -1899,7 +1899,7 @@
       const top = g.prot ? Math.max(2, Math.ceil(g.vmax)) : Math.max(2, Math.ceil(Math.min(g.vmax, g.p99 * 3)));
       row.innerHTML = `
         <input class="cb" type="checkbox" ${g.visible === false ? "" : "checked"} />
-        <input class="col" type="color" value="${g.hex}" />
+        <input class="col" type="color" value="${escHtml(g.hex)}" />
         <span class="name" title="${escHtml(g.name)}">${escHtml(g.name)}</span>
         <button class="rm x" title="remove">×</button>
         <div class="range"></div>`;
@@ -2036,7 +2036,7 @@
       for (let i = 0; i < g.n; i++)
         if (regionAt(g.positions[2 * i], g.positions[2 * i + 1]) === sel) { sum += g.values[i]; k++; }
       return `<div style="display:flex;justify-content:space-between;gap:12px">` +
-        `<span><i style="display:inline-block;width:8px;height:8px;background:${g.hex};margin-right:5px"></i>${escHtml(g.name)}</span>` +
+        `<span><i style="display:inline-block;width:8px;height:8px;background:${escHtml(g.hex)};margin-right:5px"></i>${escHtml(g.name)}</span>` +
         `<span>${k.toLocaleString()} ${wd().bins} · ${(k ? sum / k : 0).toFixed(2)} mean</span></div>`;
     }).join("");
     el.innerHTML =
@@ -2725,7 +2725,7 @@
   // The worker of Draw a region: when it fails (its script would not load, it ran out of memory, its answer could
   // not be read) the run stops with a message, never a "Computing…" that stays forever.
   function lassoNewWorker() {
-    const w = new Worker("lasso_worker.js?v=20261119s3");
+    const w = new Worker("lasso_worker.js?v=20261204security1");
     w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); lassoFailed(w, (e && e.message) || ""); };
     w.onmessageerror = () => lassoFailed(w, "its answer could not be read");
     return w;
@@ -4946,7 +4946,7 @@
         const codes = new Uint16Array(buf);
         const lut = o.categories.map((_, i) => liftForDark(o.colors && o.colors[i] ? hexToRgb255(o.colors[i]) : catColor(i)));
         for (let i = 0; i < R.n; i++) { const c = lut[codes[i]] || [128, 128, 128]; const k = i * 4; colors[k] = c[0]; colors[k + 1] = c[1]; colors[k + 2] = c[2]; colors[k + 3] = 255; }
-        leg.innerHTML = o.categories.map((c, i) => `<div class="leg"><i style="background:rgb(${lut[i].join(",")})"></i><span>${escHtml(c)}</span><small>${(o.counts[i] || 0).toLocaleString()}</small></div>`).join("");
+        leg.innerHTML = o.categories.map((c, i) => `<div class="leg"><i style="background:rgb(${lut[i].join(",")})"></i><span>${escHtml(c)}</span><small>${escHtml((o.counts[i] || 0).toLocaleString())}</small></div>`).join("");
         // Placement depends on how big a label is in UMAP units, which depends on
         // the fitted zoom - and at this point the panel has not been laid out yet
         // (clientWidth is still 0 on a first open). Keep the inputs and let
@@ -5907,7 +5907,7 @@
         if (trusted) body.innerHTML = html; else body.replaceChildren(safeAbout(html));
         aboutLoaded = true;
       } catch (e) {
-        body.innerHTML = `<p class="pending">Could not load the description: ${e.message}</p>`;
+        body.innerHTML = `<p class="pending">Could not load the description: ${escHtml(e.message)}</p>`;
       }
     }
     // Everything naming this particular project lives in config, so the viewer

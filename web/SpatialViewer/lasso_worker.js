@@ -17,7 +17,7 @@
 // of a seeded, shape-stratified sample of params.fastSample bins, every other bin placed by its 15 nearest
 // sample bins in PCA space (layout, below); markers and the result cover every bin.
 /* global UMAP, leiden, SODA_LIBS, SodaUmapFit */
-importScripts("libs.js?v=20261201v1");
+importScripts("libs.js?v=20261204security1");
 importScripts("leiden.js?v=20261102a");
 importScripts("umapfit.js?v=20261117b");
 const LEIDEN_WORKER = "leiden_worker.js?v=20261117a";
