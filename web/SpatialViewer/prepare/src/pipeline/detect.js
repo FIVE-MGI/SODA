@@ -299,21 +299,22 @@ async function findXenium(cx) {
     if (!(stains.length || strong || weak >= 2)) continue;
     const hasCells = !!(cells && matrix);
     const parts = [...(hasCells ? ['cells'] : []), ...(tx ? ['molecules'] : [])];
-    const words = [...(stains.length ? ['stain images'] : []), ...parts];
+    // Xenium Onboard Analysis 1.x: no morphology_focus/ folder, the DAPI image in one file (src/formats/xenium.js reads it)
+    const oneFile = !stains.length && old ? old : null;
+    const words = [...(stains.length || oneFile ? ['stain images'] : []), ...parts];
     // 10x Atera runs come as Xenium-format files (experiment.xenium says chemistry 'Atera ...'): read as Xenium, named Atera
     const exp = cx.peek && first(f, 'experiment.xenium') ? await smallJson(cx.tree, join(rel, first(f, 'experiment.xenium'))) : null;
     const plat = exp && /atera/i.test(`${exp.chemistry_version || ''} ${exp.panel_name || ''}`) ? 'Atera' : 'Xenium';
     const c = cand('xenium', parts.join('+') || 'stains', words.length ? `${plat}: ${words.join(', ')}` : plat, rel);
     if (plat === 'Atera') c.info.platform = 'atera';
-    c.info = { ...c.info, stains: stains.length, cells, matrix, transcripts: tx };
+    c.info = { ...c.info, stains: stains.length || (oneFile ? 1 : 0), cells, matrix, transcripts: tx };
     if (stains.length) {
       ev(c, 'stain images', join(rel, mf) + '/', `${stains.length} file${stains.length > 1 ? 's' : ''}`);
       c._claimDirs.push(join(rel, mf));
-    } else {
-      // Xenium Onboard Analysis 1.x kept its image in one file (morphology_focus.ome.tif): read without it, and say so
-      lack(c, 'image');
-      if (old) c._extras.push(join(rel, old));
-    }
+    } else if (oneFile) {
+      ev(c, 'stain images', join(rel, oneFile), '1 file (Xenium Onboard Analysis 1.x)');
+      c._claimFiles.push(join(rel, oneFile));
+    } else lack(c, 'image');
     if (hasCells) {
       ev(c, 'cells', join(rel, cells), matrix.replace(/\/$/, ''));
       const ol = first(f, 'cell_boundaries.parquet', 'cell_boundaries.csv.gz', 'cell_boundaries.csv', 'cells.zarr.zip');

@@ -7,13 +7,14 @@
 //     P.pixelSizeUm, P.width, P.height, P.overlays [{ key, label, file, path, source }] (Custom_annotation.geojson),
 //     P.image:
 //       { kind: 'stains', names, inputs: [ByteSource], source: ImageSource }       morphology_focus/*.ome.tif
+//                                                  (Xenium Onboard Analysis 1.x: morphology_focus.ome.tif, else morphology_mip.ome.tif)
 //       { kind: 'density', source: ImageSource (uint8), data, names, background, color: '#b4b4b4' }
 //   const r = await finishXenium(P, { width, height, noOutlines, tolUm })   after the image size is known
 //     r.layers = [ExprLayer 'cells'] (with meta.shapes when outlines were found: pass
 //     hooks.shapes = makeShapesHook(log) to exportExpr), r.molecules = MoleculeWriter (unfinished),
 //     r.moleculesMeta, r.manifest = { pixelSizeUm, frame?, background? }, r.datasetKind = 'xenium'
 //
-// Reads (each optional): experiment.xenium, morphology_focus/*.ome.tif, cells.parquet | cells.csv.gz,
+// Reads (each optional): experiment.xenium, morphology_focus/*.ome.tif | morphology_focus.ome.tif (1.x), cells.parquet | cells.csv.gz,
 // cell_feature_matrix.h5 | cell_feature_matrix/ (MEX), transcripts.parquet (row group by row group) |
 // transcripts.zarr.zip | transcripts.zarr (grid chunk by grid chunk), cell / nucleus_boundaries.parquet |
 // .csv.gz | cells.zarr.zip (src/expr/shapes), Custom_annotation.geojson (an overlay, copied as is).
@@ -39,6 +40,8 @@ export const CONTROL_PREFIXES = ['negcontrolprobe', 'negcontrolcodeword', 'blank
   'deprecatedcodeword', 'intergenic', 'antisense', 'genomiccontrol'];
 const GENE_FEATURE_TYPES = ['gene expression'];
 export const DEFAULT_PIXEL_SIZE_UM = 0.2125;
+/** Xenium Onboard Analysis 1.x kept the DAPI image in one file instead of morphology_focus/: the in-focus one first. */
+export const ONE_FILE_STAINS = ['morphology_focus.ome.tif', 'morphology_mip.ome.tif'];
 export const BACKGROUND_UM = 1.0;
 const MARGIN_UM = 10.0;
 export const ROOT_NAMES = new Set(['experiment.xenium', 'morphology_focus', 'transcripts.parquet', 'transcripts.zarr.zip', 'transcripts.zarr',
@@ -501,7 +504,7 @@ export async function planXenium({ tree, src = null, noCells = false, noTranscri
   src = String(src).replace(/\\/g, '/').replace(/\/+$/, '');
   const P = { tree, log, scratch, budgetBytes, qvMin: Number(qvMin), noCells, noTranscripts, folder: null, inp: {}, cells: null,
     writer: null, background: null, xeniumPx: null, overlays: [], manifestSource: {} };
-  let stains = [], xpx = null;
+  let stains = [], xpx = null, oneFile = false;
   if (isTranscriptsStore(baseOf(src)) && (tree.has(src) || isDir(tree, src)) && !names(tree, src).has('morphology_focus')) {
     log(`[xenium] ${baseOf(src)}: a Xenium transcripts store on its own (no stain images, no cells)`);
     P.manifestSource = { transcripts: src };
@@ -519,6 +522,11 @@ export async function planXenium({ tree, src = null, noCells = false, noTranscri
       stains = tree.children(mf).files.map((f) => f.path).filter((p) => /\.ome\.tif/i.test(baseOf(p)))
         .sort((a, b) => cmpCodepoint(a.toLowerCase(), b.toLowerCase()));   // pathlib compares case-insensitively on Windows
     }
+    if (!stains.length) {
+      // Xenium Onboard Analysis 1.x: no morphology_focus/ folder, the DAPI image in one file
+      const one = first(tree, P.folder, ...ONE_FILE_STAINS);
+      if (one && tree.has(one)) { stains = [one]; oneFile = true; }
+    }
     xpx = await experimentPixelSize(tree, P.folder);
   }
 
@@ -534,8 +542,9 @@ export async function planXenium({ tree, src = null, noCells = false, noTranscri
       const m = /^ch(\d+)_/.exec(nm);
       const idx = m ? parseInt(m[1], 10) : pairs.length;
       const stem = nm.replace(/\.[^.]*$/, '');
-      pairs.push([idx < chNames.length ? chNames[idx] : (stem.includes('_') ? stem.slice(stem.indexOf('_') + 1) : stem), srcs[i]]);
+      pairs.push([idx < chNames.length ? chNames[idx] : (oneFile ? 'DAPI' : (stem.includes('_') ? stem.slice(stem.indexOf('_') + 1) : stem)), srcs[i]]);
     });
+    if (oneFile) log(`[xenium] ${baseOf(stains[0])}: the single-file image of Xenium Onboard Analysis 1.x (no morphology_focus/ folder)`);
     let um = pixelSize;
     if (um == null && px.length) um = Number(px[0]);
     if (pixelSize == null && xpx) {

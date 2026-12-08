@@ -2,6 +2,10 @@
 
 What is in each version of SODA, in plain words. The details are in the [docs](README.md#more).
 
+## 0.12.1 (8 December 2026): older Xenium output
+
+- **Prepare reads Xenium output from Xenium Onboard Analysis 1.x**: the stain image kept as one file (`morphology_focus.ome.tif`) is now found, and a `transcripts.parquet` that stores gene names without a dictionary no longer stops with `Map maximum size exceeded`.
+
 ## 0.12.0 (7 December 2026): Atera and Element
 
 - **Prepare reads 10x Atera** output (the Xenium-style output folder; whole transcriptome works, it is just slower) and labels it Atera.

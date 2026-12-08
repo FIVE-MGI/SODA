@@ -25,6 +25,15 @@ export function asyncBufferFrom(src) {
   };
 }
 
+const SEEN_MAX = 1 << 16;
+/** A byte string as a JS string, one char per byte: equal bytes, equal keys (a column holds bytes or strings, not both). */
+function bytesKey(b) {
+  if (b.length <= 8192) return String.fromCharCode.apply(null, b);
+  let s = '';
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+  return s;
+}
+
 function concatChunks(chunks, total) {
   if (chunks.length === 1 && chunks[0].length === total) return chunks[0];
   const first = chunks[0];
@@ -114,15 +123,31 @@ export async function openParquet(src, { geoparquet = false } = {}) {
   for (const g of metadata.row_groups) for (const c of g.columns) if (c.meta_data) codecs.add(c.meta_data.codec);
 
   const coders = new Map();   // persistent per column for asCodes
+  // One code per distinct value. Byte strings (read with utf8: false) come as Uint8Array objects: one shared object
+  // per dictionary entry when the column is dictionary-encoded, but a new object per row when it is PLAIN (Xenium
+  // Onboard Analysis 1.x transcripts.parquet feature_name), so they are keyed by their bytes; keyed by the object,
+  // the Map got one entry per row and stopped at V8's 2^24 entries ("Map maximum size exceeded").
   const toCodes = (name, arr) => {
     let c = coders.get(name);
     if (!c) { c = { map: new Map(), categories: [] }; coders.set(name, c); }
+    const seen = new Map();   // this row group's Uint8Array objects -> code (a dictionary's few objects; bounded)
     const out = new Int32Array(arr.length);
     for (let i = 0; i < arr.length; i++) {
       const v = arr[i];
       if (v == null) { out[i] = -1; continue; }
-      let k = c.map.get(v);
-      if (k === undefined) { k = c.categories.length; c.map.set(v, k); c.categories.push(v); }
+      let k;
+      if (v instanceof Uint8Array) {
+        k = seen.get(v);
+        if (k === undefined) {
+          const key = bytesKey(v);
+          k = c.map.get(key);
+          if (k === undefined) { k = c.categories.length; c.map.set(key, k); c.categories.push(v); }
+          if (seen.size < SEEN_MAX) seen.set(v, k);
+        }
+      } else {
+        k = c.map.get(v);
+        if (k === undefined) { k = c.categories.length; c.map.set(v, k); c.categories.push(v); }
+      }
       out[i] = k;
     }
     return out;
