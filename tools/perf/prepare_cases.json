@@ -1,0 +1,96 @@
+{
+ "note": "The nine datasets of Supplementary Table 2, as tools/perf/prepare_run.mjs --case <id> reads them. Paths are relative to the repository folder; REPRODUCE.md section 9 says how to download each into data/<id>.",
+ "out": "export",
+ "cases": [
+  {
+   "id": "visiumhd_pub",
+   "kind": "visium",
+   "inputs": [
+    "data/visiumhd_pub/binned_outputs"
+   ],
+   "options": {
+    "image": "data/visiumhd_pub/Visium_HD_Human_Colon_Cancer_tissue_image.btf",
+    "label": "Colorectal cancer, Visium HD (10x public data)"
+   }
+  },
+  {
+   "id": "xenium_pub",
+   "kind": "xenium",
+   "inputs": [
+    "data/xenium_pub/outs"
+   ],
+   "options": {
+    "label": "Breast cancer, Xenium (10x public data)"
+   }
+  },
+  {
+   "id": "cosmx_1",
+   "kind": "cosmx",
+   "inputs": [
+    "data/cosmx_1"
+   ],
+   "options": {}
+  },
+  {
+   "id": "merscope_2",
+   "kind": "merscope",
+   "inputs": [
+    "data/merscope_2/AAN4"
+   ],
+   "options": {}
+  },
+  {
+   "id": "stereoseq_1",
+   "kind": "stereoseq",
+   "inputs": [
+    "data/stereoseq_1"
+   ],
+   "options": {}
+  },
+  {
+   "id": "geomx_1",
+   "kind": "geomx",
+   "inputs": [
+    "data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/dcc/E9-E11-E15_DCC.zip",
+    "data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/pkc/Mm_R_NGS_WTA_v1.0_unzipped/Mm_R_NGS_WTA_v1.0.pkc",
+    "data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/readout_package/E11E15readoutpackage/SZ021_20211213T1749_LabWorksheet.txt",
+    "data/geomx_1/mu_dev_E11_workflow_and_count_files/count/Export1_InitialDataset.xlsx",
+    "data/geomx_1/mu_dev_E11_image_files/mu_dev_E11_004.ome.tiff",
+    "data/geomx_1/mu_dev_E11_image_files/mu_dev_E11_005.ome.tiff"
+   ],
+   "options": {},
+   "args": {
+    "annotation": [
+     "SZ021_20211213T1749_LabWorksheet.txt",
+     "Export1_InitialDataset.xlsx"
+    ]
+   }
+  },
+  {
+   "id": "phenocycler_pub",
+   "kind": "tiff",
+   "inputs": [
+    "data/phenocycler_pub/D438-RLL-16B4-17_Scan1.qptiff"
+   ],
+   "options": {
+    "label": "Lung, PhenoCycler (HuBMAP public data)"
+   }
+  },
+  {
+   "id": "atera_wta_breast",
+   "kind": "xenium",
+   "inputs": [
+    "data/atera_wta_breast"
+   ],
+   "options": {}
+  },
+  {
+   "id": "element_whtf1078",
+   "kind": "element",
+   "inputs": [
+    "data/element_whtf1078/WHTF-1078_20251112T053054Z.tar"
+   ],
+   "options": {}
+  }
+ ]
+}

@@ -14,7 +14,7 @@
 window.SodaSite = {
   data: "",
   helpUrl: "https://github.com/FIVE-MGI/SODA/blob/main/docs/SHARE_YOUR_DATA.md",
-  examplesUrl: "https://gliaportal.mgifive.org/SODA-examples/",
+  examplesUrl: "https://sidolans01.mgifive.org/SODA-examples/",
 
   showNoData() {
     if (typeof document === "undefined" || !document.body || document.getElementById("sodaNoData")) return false;

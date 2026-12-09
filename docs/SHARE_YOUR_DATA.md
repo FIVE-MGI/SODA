@@ -444,10 +444,10 @@ Still stuck: open a [GitHub issue](https://github.com/FIVE-MGI/SODA/issues).
 
 ## Other ways
 
-- **No GitHub:** do Steps 2 to 5, but in Step 2 open https://gliaportal.mgifive.org/SODA-examples/
+- **No GitHub:** do Steps 2 to 5, but in Step 2 open https://sidolans01.mgifive.org/SODA-examples/
   instead of your site. Then add your storage folder address after `?data=` on that page:
-  `https://gliaportal.mgifive.org/SODA-examples/?data=https://smithlabsoda.blob.core.windows.net/soda/export/`.
-  Your CORS rule must then also allow `https://gliaportal.mgifive.org`.
+  `https://sidolans01.mgifive.org/SODA-examples/?data=https://smithlabsoda.blob.core.windows.net/soda/export/`.
+  Your CORS rule must then also allow `https://sidolans01.mgifive.org`.
 - **Your own web server, a link with a read pass, more:**
   [ADVANCED.md, section 1](ADVANCED.md#1-other-places-for-your-data-and-the-page).
 

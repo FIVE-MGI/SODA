@@ -1,7 +1,9 @@
 # Reproducing the paper's numbers and figures
 
-This page says how to rebuild what the SODA paper reports, with the version of SODA it used
-(0.11.1, see [CHANGELOG.md](CHANGELOG.md)). Every command below is in this repository, and
+This page says how to rebuild what the SODA paper reports, with the version of SODA it describes
+(0.12.1, see [CHANGELOG.md](CHANGELOG.md)). The times in Supplementary Table 2 were taken with
+0.12.0; 0.12.1 only adds the Prepare tab's reading of older Xenium output, which the `xenium_pub`
+row needed. Every command below is in this repository, and
 every dataset in the paper is public: you need the repository and an internet connection.
 
 Three kinds of result, three kinds of promise:
@@ -17,7 +19,7 @@ Three kinds of result, three kinds of promise:
 ```bash
 git clone https://github.com/FIVE-MGI/SODA.git soda
 cd soda
-git checkout v0.11.1
+git checkout v0.12.1
 ```
 
 ## 2. The environment
@@ -85,9 +87,9 @@ byte-identical with 1, 8 and 24 threads on the datasets compared. The smoke test
 
 ## 5. The public example exports
 
-Four of the datasets of section [9](#9-the-public-datasets) (`xenium_pub`, `visiumhd_pub`,
-`phenocycler_pub`, `merscope_2`), prepared and exported with SODA, are online in one folder
-with its `datasets.json`:
+Five of the datasets of section [9](#9-the-public-datasets) (`xenium_pub`, `visiumhd_pub`,
+`phenocycler_pub`, `merscope_2`, `atera_wta_breast`), prepared with SODA's Prepare tab, are
+online in one folder with its `datasets.json`:
 
 ```
 https://fivestore.blob.core.windows.net/soda/examples/
@@ -98,7 +100,7 @@ Open them on the shared page, or from your own copy as in
 `index.html?data=https://fivestore.blob.core.windows.net/soda/examples/`. The tests open these
 exports (sections [6](#6-the-smoke-test) and [7](#7-the-browser-tests)).
 
-The other three (`cosmx_1`, `stereoseq_1`, `geomx_1`) are not redistributed, for licence
+The other four (`cosmx_1`, `stereoseq_1`, `geomx_1`, `element_whtf1078`) are not redistributed, for licence
 reasons (see the table in section 9): download them from their sources with the commands in
 section [9](#9-the-public-datasets).
 
@@ -171,25 +173,17 @@ Playwright's WebKit is the WebKit engine, not Safari on an iPhone or a Mac; see
 
 ## 8. Times and memory
 
-The numbers, the machine and the conditions are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
-In short: an Intel Core i7-13700KF using **only its 8 efficiency cores**, 32 GB RAM, Windows 11,
-Python 3.13, headless Chromium (Playwright) on the real GPU, data on network shares, the page
-served by a local server that answers like blob storage, and Chrome's network emulation for
-the "home connection" (50 Mbit/s down, 10 up, 20 ms). Other jobs sometimes ran on the same
-cores, so treat the times as an order of magnitude. The times in the paper were measured on
-commit 57acd2f (18 November 2026); section [10](#10-supplementary-table-2-times-and-memory)
-has the command for every row.
+Supplementary Table 2 was measured on one workstation: an Intel Core i7-12700K (20 logical CPUs,
+no pinning), 96 GB of memory, an NVIDIA GeForce RTX 4090, Windows 11, Node.js 26, with the data on
+its local disk. Preparing ran the Prepare tab's code from the command line with Node.js
+(`tools/perf/prepare_run.mjs`), one run per dataset. Opening and Draw a region ran in headless
+Chromium (Playwright), the page served by a local server that answers like blob storage, with
+Chrome's network emulation for the "home connection" (50 Mbit/s down, 10 up, 20 ms). Section
+[10](#10-supplementary-table-2-times-and-memory) has the command for every row. Times depend on
+the machine: expect the same order of magnitude.
 
 The scripts are in `tools/perf/`; how to run them on your own data:
 [docs/PERFORMANCE.md, Measure your own](docs/PERFORMANCE.md#measure-your-own).
-
-- **The same cores on Windows:** start the command under the same affinity, for example
-  `cmd /c "start /affinity FF0000 /wait /b python tools/perf/bench_prepare.py ..."` (logical
-  CPUs 16-23, the efficiency cores of that CPU; another CPU needs its own mask; on Linux,
-  `taskset -c 16-23 <command>`). Child processes, Chromium included, inherit it. The affinity
-  the command had is recorded in the output.
-- **Draw a region times:** `bench_open.js --mode region` with `--layer`, `--regions <circles.json>`
-  and `--leiden off,on` (see the top of `tools/perf/bench_open.js`).
 
 ## 9. The public datasets
 
@@ -197,27 +191,29 @@ Every real dataset in the paper is a public download. None of them is in this re
 
 | Id | What | Source, licence | Download |
 |---|---|---|---|
-| `xenium_pub` | 10x Genomics Xenium, human breast cancer, replicate 1 (Janesick et al. 2023), as the SpatialData sandbox store (zarr v3, spatialdata 0.7.1) | 10x Genomics, CC BY 4.0 (copy from the SpatialData sandbox, s3.embl.de) | 3,616,589,814 B |
+| `xenium_pub` | 10x Genomics Xenium, human breast cancer, replicate 1 (Janesick et al. 2023), the output bundle (Xenium Onboard Analysis 1.0.1) | 10x Genomics, CC BY 4.0 | 9,861,155,708 B |
 | `visiumhd_pub` | 10x Genomics Visium HD, human colorectal cancer (FFPE), Space Ranger 4.0.1 | 10x Genomics, CC BY 4.0 | 15,912,158,814 B (binned outputs) + 11,098,424,743 B (full-resolution H&E) |
 | `phenocycler_pub` | HuBMAP HBM274.QXJB.759, human lung, PhenoCycler-Fusion QPTIFF, 46 channels, 36,480 × 37,440 px | HuBMAP, doi:10.35079/HBM274.QXJB.759, CC BY 4.0 | 14,154,986,909 B |
 | `cosmx_1` | NanoString CosMx SMI, non-small-cell lung cancer (FFPE), Lung9_Rep1 (2021 release), 20 FOVs | NanoString public data share; no dataset licence stated (Bruker Spatial Biology terms of use, research use only) | 2.95 GB |
 | `merscope_2` | Vizgen MERSCOPE, human fetal colon, sample AAN4, one whole region without images | Zenodo 19450420, CC BY 4.0 | 275,238,975 B |
 | `stereoseq_1` | STOmics Stereo-seq demo chip C04042E3, mouse whole brain (fresh frozen, H&E) | STOmics demo data (https://www.stomics.tech/col1317); no open licence stated, the site's terms apply (do not redistribute) | 4,497,528,479 B (3 files) |
 | `geomx_1` | NanoString GeoMx DSP Spatial Organ Atlas, mouse embryo E11 (2 scans, 84 AOIs, mouse whole transcriptome) | NanoString Spatial Organ Atlas; no licence stated (Bruker Spatial Biology terms of use, research use only) | 3,525,766,712 B (2 files) |
-| `merscope_crop` (Figure 2) | Vizgen MERSCOPE small data sample: a cropped region with its images (500 genes plus 50 blank control probes, 1,179 cells) | Zenodo 7852005, CC BY 4.0 | 129,368,282 B |
+| `atera_wta_breast` | 10x Genomics Atera preview, human breast cancer (FFPE), whole-transcriptome panel | 10x Genomics, CC BY 4.0 (https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) | 15,819,248,453 B (11 files and folders) |
+| `element_whtf1078` | Element Biosciences AVITI24 Teton Atlas, optical pooled screening in A549 cells, run WHTF-1078 | Element Biosciences; no open licence stated (https://www.elementbiosciences.com/resources/teton-atlas-with-direct-in-sample-sequencing-optical-pooled-screening-a549-cells) | 14,193,950,720 B (1 file) |
+| `merscope_crop` (Figure 3) | Vizgen MERSCOPE small data sample: a cropped region with its images (500 genes plus 50 blank control probes, 1,179 cells) | Zenodo 7852005, CC BY 4.0 | 129,368,282 B |
 
 The commands below put each dataset in its own folder under `data/`. `curl -C -` resumes a
 download that stopped; compare each file's size with the table afterwards. They run in bash
 and in the Windows command prompt (Windows 10 and later ship `curl` and `tar`).
 
-**xenium_pub.** Download, then unzip; this gives `data/xenium_pub/data.zarr`:
+**xenium_pub.** Download, then unzip; this gives `data/xenium_pub/outs`:
 
 ```bash
-curl -fL -C - --create-dirs -o data/xenium_pub/xenium_rep1_io_spatialdata_0.7.1.zip https://s3.embl.de/spatialdata/spatialdata-sandbox/xenium_rep1_io_spatialdata_0.7.1.zip
+curl -fL -C - --create-dirs -o data/xenium_pub/Xenium_FFPE_Human_Breast_Cancer_Rep1_outs.zip https://cf.10xgenomics.com/samples/xenium/1.0.1/Xenium_FFPE_Human_Breast_Cancer_Rep1/Xenium_FFPE_Human_Breast_Cancer_Rep1_outs.zip
 ```
 
 ```bash
-python -m zipfile -e data/xenium_pub/xenium_rep1_io_spatialdata_0.7.1.zip data/xenium_pub
+python -m zipfile -e data/xenium_pub/Xenium_FFPE_Human_Breast_Cancer_Rep1_outs.zip data/xenium_pub
 ```
 
 **visiumhd_pub.** The binned outputs and the full-resolution H&E:
@@ -299,18 +295,21 @@ tar -xzf data/geomx_1/mu_dev_E11_workflow_and_counts_files.tar.gz -C data/geomx_
 tar -xzf data/geomx_1/mu_dev_E11_image_files.tar.gz -C data/geomx_1
 ```
 
-The timed run read the DCC files and the probe kit unzipped (`prepare.py geomx` also takes the
-two .zip files as they are):
-
-```bash
-python -m zipfile -e data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/dcc/E9-E11-E15_DCC.zip data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/dcc/E9-E11-E15_DCC_unzipped
-```
+The timed run read the DCC archive as it is and the probe kit unzipped:
 
 ```bash
 python -m zipfile -e data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/pkc/Mm_R_NGS_WTA_v1.0.zip data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/pkc/Mm_R_NGS_WTA_v1.0_unzipped
 ```
 
-**merscope_crop (Figure 2).** Download, then unzip into a folder named `merscope_crop`. That
+**atera_wta_breast.** From the dataset page above, download the output files and put them in
+`data/atera_wta_breast`, so that it holds `experiment.xenium`, `cells.parquet`,
+`transcripts.parquet`, `cell_feature_matrix.h5`, the `morphology_focus` folder and the other
+files of the bundle directly.
+
+**element_whtf1078.** From the Teton Atlas page above, download the run archive
+`WHTF-1078_20251112T053054Z.tar` into `data/element_whtf1078` (it stays packed).
+
+**merscope_crop (Figure 3).** Download, then unzip into a folder named `merscope_crop`. That
 folder should hold `detected_transcripts.csv`, `images/` and `vpt-run/` directly; if they land
 in a subfolder, move them up:
 
@@ -324,66 +323,32 @@ python -m zipfile -e data/vizgen_sample.zip data/merscope_crop
 
 ## 10. Supplementary Table 2: times and memory
 
-Every timed command runs on the 8 efficiency cores only (logical CPUs 16-23 of the
-i7-13700KF; section [8](#8-times-and-memory)), from the repository folder, with the environment
-active. Run them with the machine otherwise quiet. Each prepare or export step runs under
-`bench_prepare.py`, and the step itself is the part after `--`. The first one in full, on
-Windows:
+Run every command from the repository folder, with the machine otherwise quiet. You need
+Node.js 20 or later and, for the opening times, Playwright as in section
+[7](#7-the-browser-tests).
+
+**Prepare.** One run per dataset with the Prepare tab's code and its default settings (JPEG tiles,
+the whole-section UMAP and Leiden on). The inputs and options of each dataset are in
+`tools/perf/prepare_cases.json`, with the paths of section 9:
 
 ```bash
-start "" /affinity FF0000 /wait /b python tools/perf/bench_prepare.py --label xenium_pub --step prepare --csv perf.csv --logdir perf_logs --input data/xenium_pub/data.zarr --measure cache/xenium_pub -- python web/SpatialViewer/prepare.py spatialdata --src data/xenium_pub/data.zarr --id xenium_pub --out cache --pixel-size 0.2125 --label "Breast cancer, Xenium (10x public data)"
+node --max-old-space-size=32768 tools/perf/prepare_run.mjs --case <id> --out export --scratch-root scratch
 ```
 
-Every other step is the same line with its own `--label`, `--step` (`prepare` or `export`),
-`--input` (the files or folders the step reads; only recorded, for the input size) and
-`--measure` (`cache/<id>` for a prepare, `export/<id>` for an export).
+for each of the nine ids `visiumhd_pub`, `xenium_pub`, `cosmx_1`, `merscope_2`, `stereoseq_1`,
+`geomx_1`, `phenocycler_pub`, `atera_wta_breast`, `element_whtf1078`. Each run writes the export
+folder `export/<id>/` and `export/<id>.run.json`, whose `seconds` is the Prepare time and
+`peakRssMb` the peak memory. The export size is the size of `export/<id>/`.
 
-**Prepare, one real dataset per kind.** The `--label` text is the name the page shows:
-
-```bash
-python web/SpatialViewer/prepare.py spatialdata --src data/xenium_pub/data.zarr --id xenium_pub --out cache --pixel-size 0.2125 --label "Breast cancer, Xenium (10x public data)"
-```
+**Opening.** For each of the nine exports, once unthrottled and once on the home connection,
+5 runs each:
 
 ```bash
-python web/SpatialViewer/prepare.py visium --id visiumhd_pub --image data/visiumhd_pub/Visium_HD_Human_Colon_Cancer_tissue_image.btf --outs data/visiumhd_pub --out cache --label "Colorectal cancer, Visium HD (10x public data)"
-```
-
-```bash
-python web/SpatialViewer/prepare.py tiff --src data/phenocycler_pub/D438-RLL-16B4-17_Scan1.qptiff --id phenocycler_pub --out cache --label "Lung, PhenoCycler (HuBMAP public data)"
+node tools/perf/bench_open.js --data-root export --ds <id> --net none --reps 5 --genes top --csv open.csv --out open_logs
 ```
 
 ```bash
-python web/SpatialViewer/prepare.py cosmx --src data/cosmx_1 --id cosmx_1 --out cache
-```
-
-```bash
-python web/SpatialViewer/prepare.py merscope --src data/merscope_2/AAN4 --id merscope_2 --out cache
-```
-
-```bash
-python web/SpatialViewer/prepare.py stereoseq --image data/stereoseq_1/C04042E3_HE_regist.tif --gef data/stereoseq_1/C04042E3.raw.gef --cellbin data/stereoseq_1/C04042E3.cellbin.gef --id stereoseq_1 --out cache
-```
-
-```bash
-python web/SpatialViewer/prepare.py geomx --dcc data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/dcc/E9-E11-E15_DCC_unzipped --pkc data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/pkc/Mm_R_NGS_WTA_v1.0_unzipped/Mm_R_NGS_WTA_v1.0.pkc --annotation data/geomx_1/mu_dev_E11_workflow_and_count_files/workflow/readout_package/E11E15readoutpackage/SZ021_20211213T1749_LabWorksheet.txt --annotation data/geomx_1/mu_dev_E11_workflow_and_count_files/count/Export1_InitialDataset.xlsx --image data/geomx_1/mu_dev_E11_image_files/mu_dev_E11_004.ome.tiff --image data/geomx_1/mu_dev_E11_image_files/mu_dev_E11_005.ome.tiff --id geomx_1 --out cache
-```
-
-**Export.** The same command for each of the seven ids (`xenium_pub`, `visiumhd_pub`,
-`phenocycler_pub`, `cosmx_1`, `merscope_2`, `stereoseq_1`, `geomx_1`), after its prepare:
-
-```bash
-python web/SpatialViewer/prepare.py export --id <id> --out cache --dest export --fmt jpg
-```
-
-**Opening.** For each of the seven exports above, once unthrottled and once on the home
-connection. Chromium inherits the affinity:
-
-```bash
-start "" /affinity FF0000 /wait /b node tools/perf/bench_open.js --data-root export --ds <id> --net none --reps 3 --genes top,median --csv open.csv --out open_logs
-```
-
-```bash
-start "" /affinity FF0000 /wait /b node tools/perf/bench_open.js --data-root export --ds <id> --net home --reps 3 --genes top,median --csv open.csv --out open_logs
+node tools/perf/bench_open.js --data-root export --ds <id> --net home --reps 5 --genes top --csv open.csv --out open_logs
 ```
 
 **Draw a region → Run UMAP**, on the 8 µm bins of `visiumhd_pub`. The regions are three circles
@@ -397,28 +362,20 @@ node tools/perf/select_regions.mjs export/visiumhd_pub 008um regions_visiumhd_pu
 ```
 
 ```bash
-start "" /affinity FF0000 /wait /b node tools/perf/bench_open.js --mode region --data-root export --ds visiumhd_pub --layer 008um --regions regions_visiumhd_pub.json --leiden off,on --reps 3 --timeout-s 1800 --csv region.csv --out region_logs
+node tools/perf/bench_open.js --mode region --data-root export --ds visiumhd_pub --layer 008um --regions regions_visiumhd_pub.json --leiden off,on --reps 3 --timeout-s 1800 --csv region.csv --out region_logs
 ```
 
-**The tables:**
+**The medians** of the opening and region times:
 
 ```bash
-python tools/perf/summarize.py perf.csv open.csv region.csv
+python tools/perf/summarize.py open.csv region.csv
 ```
-
 
 ## 11. The figures
 
-**Figure 2** shows the six hosting steps of [SHARE_YOUR_DATA.md](docs/SHARE_YOUR_DATA.md)
-on `merscope_crop`: make your own copy of the SODA template and turn on GitHub Pages; open the
-site's **Prepare** tab, choose the `merscope_crop` folder and an output folder, and click
-**Start** (default settings); upload the export folder to cloud storage (the figure shows
-Azure Blob Storage); turn on public read and allow the site's address in the CORS settings;
-paste the storage folder's address into `config.js`; open the site and check the dataset.
-The panels are screenshots of those steps.
-
-**Figure 3** is the page on `visiumhd_pub`, exported as in section 10, or the copy of
-section [5](#5-the-public-example-exports). To use your own export, serve it and the page as in
+**Figure 2** is the public examples site (section [5](#5-the-public-example-exports)) on
+`visiumhd_pub`, in SODA 0.12.1. **Supplementary Figure 2** shows the five example datasets there.
+To use your own export, serve it and the page as in
 [ADVANCED.md, Your own computer](docs/ADVANCED.md#your-own-computer):
 
 ```bash
@@ -430,6 +387,14 @@ python -m http.server 8766 --directory web/SpatialViewer
 ```
 
 and open `http://localhost:8766/index.html?static=http://localhost:8765&ds=visiumhd_pub`.
+
+**Figure 3** shows the six hosting steps of [SHARE_YOUR_DATA.md](docs/SHARE_YOUR_DATA.md)
+on `merscope_crop`: make your own copy of the SODA template and turn on GitHub Pages; open the
+site's **Prepare** tab, choose the `merscope_crop` folder and an output folder, and click
+**Start** (default settings); upload the export folder to cloud storage (the figure shows
+Azure Blob Storage); turn on public read and allow the site's address in the CORS settings;
+paste the storage folder's address into `config.js`; open the site and check the dataset.
+The panels are screenshots of those steps.
 
 ## If your result differs
 
