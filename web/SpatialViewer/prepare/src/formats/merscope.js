@@ -217,7 +217,7 @@ export async function readCells(inp, entries, readers, { scratch = null, budgetB
   bc.forEach((b, i) => { const h = rowOf.get(b); if (h !== undefined) { xy[2 * i] = tab.center_x[h]; xy[2 * i + 1] = tab.center_y[h]; matched++; } });
   const diam = cellDiameterUm(tab);
   log(`[merscope] cells: ${bc.length} in ${baseOf(inp.matrix)}, ${tab.id.length} in ${baseOf(inp.cells)}, ${matched} matched; ${genes.length} genes (${feats.length - genes.length} Blank barcodes left out), nnz ${matrix.nnz}`);
-  if (bc.length - matched) log(`[merscope]   WARNING ${bc.length - matched} matrix cells are not in the cell table: no position`);
+  if (bc.length - matched) log(`[merscope]   WARNING ${bc.length - matched} cells in ${baseOf(inp.matrix)} are missing from ${baseOf(inp.cells)}, so they are left off the map: check ${baseOf(inp.cells)} is complete`);
   return { matrix, genes, xyUm: xy, barcodes: bc, nCellsTable: tab.id.length, diameterUm: diam };
 }
 

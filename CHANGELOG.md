@@ -2,6 +2,16 @@
 
 What is in each version of SODA, in plain words. The details are in the [docs](README.md#more).
 
+## 0.12.2 (9 December 2026): Prepare copes with messy input
+
+- **Visium HD as 10x ships it** (`..._binned_outputs.tar.gz` plus the microscope image) is found as one Visium HD dataset and read with its gene data. Before, Prepare called it incomplete and offered the image on its own.
+- **A file cut short** (a download or copy that stopped early) stops the run with its name and "Download or copy it again", instead of finishing with part of the data.
+- **Warnings show on the All done card** ("Check these before you share it"), in plain words, for example cells left off the map because the cell table is missing them.
+- A single Xenium or Space Ranger file on its own: Prepare says it is one file from inside the output and to choose the whole folder.
+- The suggested dataset name drops `_binned_outputs` / `_outs` from a download's name.
+- All done card: upload the whole folder you saved to (the one with `datasets.json`), not just the dataset folder inside it; its guide links go to Steps 4 and 6.
+- README: five public example datasets (Atera added). Phone test: checks a drop-down in a View/Analyze panel, not Prepare.
+
 ## 0.12.1 (8 December 2026): older Xenium output
 
 - **Prepare reads Xenium output from Xenium Onboard Analysis 1.x**: the stain image kept as one file (`morphology_focus.ome.tif`) is now found, and a `transcripts.parquet` that stores gene names without a dictionary no longer stops with `Map maximum size exceeded`.

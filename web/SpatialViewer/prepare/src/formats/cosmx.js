@@ -509,7 +509,7 @@ async function readCells(inp, entries, table, readers, { scratch, budgetBytes, l
   for (let i = 0; i < row; i++) { const h = first.get(cellKey(fovs[i], cids[i])); rowOf[i] = h === undefined ? -1 : h; if (h !== undefined) hit++; }
   const barcodes = (strIds.length && cellBc.some((v) => v)) ? cellBc : fovs.map((f, i) => `${cids[i]}_${f}`);
   log(`[cosmx] cells: ${row} in the matrix (${nBg} background rows with cell_ID 0 left out), ${table.fov.length} in ${baseOf(inp.cells)}, ${hit} matched; ${genes.length} genes (${feats.length - genes.length} control targets left out), nnz ${X.nnz}`);
-  if (row - hit) log(`[cosmx]   WARNING ${row - hit} matrix cells are not in the cell table: no position`);
+  if (row - hit) log(`[cosmx]   WARNING ${row - hit} cells in the counts file are missing from the cell metadata file, so they are left off the map: check the metadata file is complete`);
   return { X, genes, row: rowOf, barcodes, nBackgroundRows: nBg, controls: feats.filter((_, j) => !keepCol[j]),
     fov: Float64Array.from(fovs), cellId: Float64Array.from(cids) };
 }

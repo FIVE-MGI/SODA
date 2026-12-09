@@ -935,7 +935,8 @@ async function phone(browser, eng, urls) {
     const k = `${eng.group}|phone`; (thumbs[k] = thumbs[k] || {})[eng.name] = r.thumb;
     await t.shot("phone_open");
     // a tab opens its sheet (tapped)
-    const tab = await P.$("[role=tab]:not([aria-selected=true])");
+    // not Prepare: its page is a frame with no drop-down of its own (the check below needs one)
+    const tab = await P.$("[role=tab]:not([aria-selected=true]):not(#tabPrepare)");
     if (tab) { if (eng.noTouch) await tab.click(); else await tab.tap(); await P.waitForTimeout(500); }
     const sheet = await ev2(P, () => { const p = [...document.querySelectorAll("[role=tabpanel]")].find((x) => !x.hidden && x.getBoundingClientRect().height > 40); return p ? Math.round(p.getBoundingClientRect().height) : 0; });
     t.ok(sheet > 0, `tapping a tab shows its panel (${sheet} px high)`);

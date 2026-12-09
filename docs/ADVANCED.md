@@ -376,7 +376,7 @@ Keep in mind:
 
 Dataset names, headings, the dataset opened first and which stains show are set in
 **`datasets.json`**, next to your data. Edit it in any text editor and upload only that file
-again. Every setting: [SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md#what-you-can-change-in-datasetsjson).
+again. Every setting: [SHARE_YOUR_DATA.md](SHARE_YOUR_DATA.md#what-you-can-change-in-datasetsjson-optional).
 
 The rest is in **`web/SpatialViewer/config.js`**, in your own copy (on GitHub: the pencil icon).
 Copy the lines you need from [`config.example.js`](../web/SpatialViewer/config.example.js).

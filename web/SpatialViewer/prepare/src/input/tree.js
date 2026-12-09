@@ -266,7 +266,7 @@ export class Tree {
         if (out.length >= maxEntries || e.dataOffset > maxBytes) throw STOP;
         return null;
       });
-    } catch (err) { if (err !== STOP) throw err; }
+    } catch (err) { if (err !== STOP) throw err; out.partial = true; }   // partial: stopped before the end
     return out;
   }
 

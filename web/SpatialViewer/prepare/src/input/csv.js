@@ -11,6 +11,8 @@
 // Column types: 'f64' (default for numeric) 'f32' 'i32' 'u32' 'i16' 'u16' 'i8' 'u8' 'str' 'cat' 'skip'.
 // Empty / NA-like numeric fields become NaN (integer types: 0, counted in b.nulls[name]).
 
+import { FileProblem } from './errors.js';
+
 const DELIMS = [44, 9, 59, 124];   // , \t ; |
 const POW10 = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
 // pyarrow's default null strings
@@ -204,7 +206,8 @@ function sniffDelimiter(line) {
  * opts: { delimiter (',' | '\t' | auto), header = true | false, names (when header false or to rename),
  *         columns (names to keep; default all), types { name: type }, inferRows = 2000,
  *         batchRows = 65536, comment (e.g. '#': lines starting with it are skipped),
- *         skipLines = 0 (raw lines skipped before the header), quote = '"', signal, onProgress(bytesIn) }
+ *         skipLines = 0 (raw lines skipped before the header), quote = '"', signal, onProgress(bytesIn),
+ *         name (the file's name, for the cut-short message) }
  * Also yields batch.header (the full header names) and batch.types (the resolved types).
  */
 export async function* csvBatches(stream, opts = {}) {
@@ -227,7 +230,7 @@ export async function* csvBatches(stream, opts = {}) {
   let ncols = 0;
   let batch = null, bRows = 0, rowStart = 0;
   const nulls = {};
-  let extraFieldRows = 0;
+  let extraFieldRows = 0, cutShort = false;
 
   const readMore = async () => {
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');
@@ -366,9 +369,9 @@ export async function* csvBatches(stream, opts = {}) {
           if (le < 0) { if (!atEof) return [p, INCOMPLETE]; p = n; continue; }
           p = le + 1; continue;
         }
-        let fs = p, lineDone = false;
+        let fs = p, lineDone = false, shortRow = false;
         for (let c = 0; c < ncols; c++) {
-          if (lineDone) { store(arrs, row, c, buf, fs, fs, false); continue; }
+          if (lineDone) { shortRow = true; store(arrs, row, c, buf, fs, fs, false); continue; }
           const kc = kindCode[c];
           if ((kc === 1 || kc === 4) && buf[fs] !== quote) {
             // fused scan + number parse (one visit per byte)
@@ -413,6 +416,8 @@ export async function* csvBatches(stream, opts = {}) {
           const le = buf.indexOf(10, fs);
           if (le < 0) { if (!atEof) return [p, INCOMPLETE]; fs = n; } else fs = le;
         }
+        // a last line with too few fields and no line end: the file stops mid-line (a download or copy cut short)
+        if (shortRow && atEof && fs >= n) cutShort = true;
         p = fs + 1;
         row++;
       }
@@ -427,6 +432,10 @@ export async function* csvBatches(stream, opts = {}) {
       if (eof) break;
       void st;
       await readMore();
+    }
+    if (cutShort) {
+      const nm = String(opts.name || 'A table').split('/').pop();
+      throw new FileProblem(`${nm} is cut short: it stops in the middle of a line. Download or copy it again.`);
     }
     if (bRows > 0) yield emit();
   } finally {

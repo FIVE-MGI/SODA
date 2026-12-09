@@ -382,7 +382,8 @@ function defaultId() {
   const name = root ? baseName(root) : (cand.args.src || items[0]?.path || 'dataset');
   let id = suggestId(baseName(typeof name === 'string' ? name : name[0]).replace(/\.(zip|tar|tgz|tar\.gz)$/i, ''));
   if (/^(outs|data|extracted|download)$/i.test(id) && root.includes('/')) id = suggestId(root.split('/').slice(-2, -1)[0]);
-  return id;
+  // a download's name without the part that only says what kind of file it is (..._binned_outputs.tar.gz, ..._outs.zip)
+  return id.replace(/_(binned_outputs|segmented_outputs|outs)$/i, '') || id;
 }
 function currentFacts() { return det && det.factsIndex === candIndex ? det.facts : null; }
 
@@ -622,11 +623,19 @@ async function realRun(options, output, resumeNote) {
     tick();
   };
   handlers.preview = (m) => { if (!previews.has(m.c)) previews.set(m.c, { bytes: m.bytes, ext: m.ext }); };
-  handlers.log = (m) => { console.debug(m.text); };
+  // the run's WARNING lines (data left out, a guess made) are shown on the All done card, not only in the console
+  const warnings = [];
+  handlers.log = (m) => {
+    console.debug(m.text);
+    const t = String(m.text || '');
+    if (/\bWARNING\b/.test(t) && !/numpy|last bit/.test(t) && warnings.length < 8) {
+      warnings.push(t.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/^\s*WARNING:?\s*/, ''));
+    }
+  };
   runCtl = { abort: () => worker().postMessage({ type: 'cancel' }) };
   try {
     const m = await ask({ type: 'run', cand, options, output });
-    return { manifest: m.manifest, summary: m.summary, output: m.output, catalogWarning: m.catalogWarning || null, previews, id: options.id };
+    return { manifest: m.manifest, summary: m.summary, output: m.output, catalogWarning: m.catalogWarning || null, warnings, previews, id: options.id };
   } finally { clearInterval(timer); handlers.progress = handlers.preview = () => {}; }
 }
 
@@ -733,7 +742,10 @@ function showDone(res) {
     ? `Finished in ${fmtTime(s.seconds)}: ${fmtNum(s.written)} tiles written (${fmtBytes(s.bytes)}).`
     : `Finished in ${fmtTime(s.seconds)}: ${fmtNum(s.files)} files saved (${fmtBytes(s.bytes)}).`;
   const dw = $('done-warn');
-  dw.textContent = res.catalogWarning || ''; dw.hidden = !res.catalogWarning;
+  const warn = [...(res.catalogWarning ? [res.catalogWarning] : []),
+    ...((res.warnings || []).length ? ['Check these before you share it:', ...res.warnings.map((w) => '• ' + w)] : [])];
+  dw.style.whiteSpace = 'pre-line';
+  dw.textContent = warn.join('\n'); dw.hidden = !warn.length;
   $('next-id').textContent = res.id;
   if (zipUrl) { URL.revokeObjectURL(zipUrl); zipUrl = null; }
   const zl = $('zip-link');

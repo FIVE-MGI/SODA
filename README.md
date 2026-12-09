@@ -6,7 +6,7 @@ see which cells or spots are alike. They install nothing: they open a link.
 
 ![SODA showing the public MERSCOPE sample, its cells coloured by the gene FN1](docs/images/overview.png)
 
-**See it first.** Four public datasets (Xenium, Visium HD, PhenoCycler and MERSCOPE), prepared
+**See it first.** Five public datasets (Xenium, Visium HD, PhenoCycler, MERSCOPE and Atera), prepared
 with SODA, open in Chrome with nothing to install: **https://sidolans01.mgifive.org/SODA-examples/**
 (where each one comes from: [REPRODUCE.md, section 9](REPRODUCE.md#9-the-public-datasets)).
 
@@ -45,7 +45,7 @@ it to your cloud storage and share the link.
 ## Citing
 
 Manuscript in preparation. Until it is published, please cite this repository: GitHub's
-**Cite this repository** button reads [CITATION.cff](CITATION.cff) (version 0.12.1; no DOI yet).
+**Cite this repository** button reads [CITATION.cff](CITATION.cff) (version 0.12.2; no DOI yet).
 
 ## Licence
 

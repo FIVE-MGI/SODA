@@ -123,7 +123,7 @@ export function canonicalizeTree(tree) {
 // ------------------------------------------------------------------------- the listing
 /** Folders and files of the tree: archives (.zip, .tar, peeked .tar.gz) are folders too. */
 export class Listing {
-  constructor() { this.files = new Map(); this.dirs = new Map(); this.nFiles = 0; this.single = null; this.archives = []; this.broken = []; }
+  constructor() { this.files = new Map(); this.dirs = new Map(); this.nFiles = 0; this.single = null; this.archives = []; this.broken = []; this.partial = []; }
   _ensure(d) {
     if (this.files.has(d)) return;
     this.files.set(d, new Map()); this.dirs.set(d, new Set());
@@ -154,6 +154,7 @@ export async function listTree(tree, { peekTgz = true, log = () => {} } = {}) {
           const members = await tree.peek(info.path, { maxEntries: 2000, maxBytes: 512 << 20 });
           for (const m of members) L.addFile(m.path, m.size);
           L.addDir(info.path);
+          if (members.partial) L.partial.push(info.path);   // only its start was looked at: later members are unknown
         } catch (e) { L.broken.push(info.path); log(`[detect] ${info.path}: could not look inside (${e.message || e})`); }
       }
     } else L.addFile(info.path, info.size);
@@ -376,11 +377,13 @@ async function findVisium(cx) {
       continue;
     }
     const layers = [], bad = [];
+    // inside a .tar.gz whose start only was looked at (a 16 GB download): later files are not missing, just unseen
+    const inPart = t.partial.some((p) => rel === p || rel.startsWith(p + '/'));
     for (const s of squares) {
       const base = join(rel, 'binned_outputs', s);
       const lk = [...(t.f(base).has('filtered_feature_bc_matrix.h5') ? [] : ['filtered_feature_bc_matrix.h5']),
         ...(t.f(join(base, 'spatial')).has('tissue_positions.parquet') ? [] : ['spatial/tissue_positions.parquet'])];
-      if (lk.length) bad.push([s, lk.join(' and ')]);
+      if (lk.length && !inPart) bad.push([s, lk.join(' and ')]);
       else layers.push(`${String(parseInt(SQUARE.exec(s)[1], 10)).padStart(3, '0')}um`);
     }
     const pos = first(sp, ...POSITIONS);
@@ -395,7 +398,7 @@ async function findVisium(cx) {
     c._claimDirs.push(rel);
     const bins = layers.filter((k) => k !== 'spots').map((k) => `${parseInt(k, 10)} \u00b5m`);
     if (layers.length) {
-      ev(c, 'Space Ranger output', rel ? rel + '/' : '.', bins.length ? `bins of ${bins.join(', ')}` : 'spots');
+      ev(c, 'Space Ranger output', rel ? rel + '/' : '.', inPart && squares.length ? 'its bins are read from the .tar.gz when it runs' : bins.length ? `bins of ${bins.join(', ')}` : 'spots');
       for (const [s, files] of bad) c.lacks.push({ what: `${files} in binned_outputs/${s}`, layer: `${parseInt(SQUARE.exec(s)[1], 10)} \u00b5m bins`, todo: folderTodo('visium'), into: c.root });
     } else miss(c, squares.length ? `${bad.map(([s, files]) => `${files} in binned_outputs/${s}`).join('; ')}` : lackSpots,
       "Click 'Choose a folder...' and pick the outs folder Space Ranger made.");
@@ -1111,6 +1114,11 @@ const pub = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => !k.start
 
 // ------------------------------------------------------------------------- what people are told
 // Every message is built here: "Found: ... / Not found: ... / Do this: ..." (one action) and "Not used: ...".
+// file names that only ever come from inside one instrument's output folder (for a better message when given alone)
+const PART_OF = [
+  [/^(transcripts\.(parquet|csv\.gz)|cells\.(parquet|csv\.gz)|cell_boundaries\.(parquet|csv\.gz)|nucleus_boundaries\.(parquet|csv\.gz)|experiment\.xenium|gene_panel\.json|morphology(_focus|_mip)?(_\d+)?\.ome\.tif)$/i, 'Xenium'],
+  [/^(tissue_positions(_list)?\.(csv|parquet)|scalefactors_json\.json|tissue_(hires|lowres)_image\.png)$/i, 'Space Ranger (Visium)'],
+];
 const CHOOSE = 'Choose the folder your instrument or Space Ranger made, for example the Xenium output folder.';
 const joinAnd = (a) => (a.length < 2 ? (a[0] || '') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 const listNames = (a, max = 3) => (a.length <= max ? joinAnd(a) : `${a.slice(0, max).join(', ')} and ${a.length - max} more`);
@@ -1249,6 +1257,14 @@ export async function detect(tree, opts = {}) {
     if (want) return done({ verdict: 'incomplete', reason: 'kind-not-found', kind: want, say: { found: `no ${KIND_WORDS[want]} data here.`, notFound: '', todo: CHOOSE } });
     if (L.broken.length) {
       return done({ reason: 'damaged', say: { found: `${listNames(L.broken.map(nameOf))}, but it is damaged or incomplete.`, notFound: '', todo: 'Download or copy it again.' } });
+    }
+    // one or a few files known to come from an instrument's output folder: name the folder to choose instead
+    const part = [];
+    for (const [, ff] of L.files) for (const n of ff.keys()) { const k = PART_OF.find(([re]) => re.test(n)); if (k && !part.some((x) => x[0] === n)) part.push([n, k[1]]); }
+    const kinds = [...new Set(part.map((x) => x[1]))];
+    if (part.length && kinds.length === 1) {
+      return done({ reason: 'nothing-recognised', say: { found: `${listNames(part.map((x) => x[0]))}: ${part.length > 1 ? 'files' : 'one file'} from inside a ${kinds[0]} output, not the whole output.`, notFound: '',
+        todo: `Click 'Choose a folder...' and pick the whole ${kinds[0]} output folder (the one your instrument or software made).` } });
     }
     return done({ reason: 'nothing-recognised', say: { found: `${L.nFiles} file${L.nFiles > 1 ? 's' : ''}, but no spatial data in ${L.nFiles > 1 ? 'them' : 'it'}.`, notFound: '', todo: CHOOSE } });
   }

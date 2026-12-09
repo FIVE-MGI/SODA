@@ -1,9 +1,10 @@
 # Reproducing the paper's numbers and figures
 
 This page says how to rebuild what the SODA paper reports, with the version of SODA it describes
-(0.12.1, see [CHANGELOG.md](CHANGELOG.md)). The times in Supplementary Table 2 were taken with
-0.12.0; 0.12.1 only adds the Prepare tab's reading of older Xenium output, which the `xenium_pub`
-row needed. Every command below is in this repository, and
+(0.12.2, see [CHANGELOG.md](CHANGELOG.md)). The times in Supplementary Table 2 were taken with
+0.12.0. 0.12.1 adds the Prepare tab's reading of older Xenium output, which the `xenium_pub`
+row needed; 0.12.2 only changes how Prepare handles damaged or packed input (a cut-short file,
+Visium HD as a `.tar.gz`), which no row uses. Every command below is in this repository, and
 every dataset in the paper is public: you need the repository and an internet connection.
 
 Three kinds of result, three kinds of promise:
@@ -19,7 +20,7 @@ Three kinds of result, three kinds of promise:
 ```bash
 git clone https://github.com/FIVE-MGI/SODA.git soda
 cd soda
-git checkout v0.12.1
+git checkout v0.12.2
 ```
 
 ## 2. The environment
@@ -374,7 +375,7 @@ python tools/perf/summarize.py open.csv region.csv
 ## 11. The figures
 
 **Figure 2** is the public examples site (section [5](#5-the-public-example-exports)) on
-`visiumhd_pub`, in SODA 0.12.1. **Supplementary Figure 2** shows the five example datasets there.
+`visiumhd_pub`, in SODA 0.12.2. **Supplementary Figure 2** shows the five example datasets there.
 To use your own export, serve it and the page as in
 [ADVANCED.md, Your own computer](docs/ADVANCED.md#your-own-computer):
 

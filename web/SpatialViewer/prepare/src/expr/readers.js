@@ -100,7 +100,7 @@ export function inputReaders({ batchRows = 65536 } = {}) {
           const types = {};
           for (const c of cols) types[pos[c.index]] = CSV_TYPE[c.type] || 'str';
           const stream = await rawStream(source);
-          for await (const b of csvBatches(stream, { names: pos, columns: cols.map((c) => pos[c.index]), types, batchRows, delimiter: ',' })) {
+          for await (const b of csvBatches(stream, { names: pos, columns: cols.map((c) => pos[c.index]), types, batchRows, delimiter: ',', name: source.name })) {
             if (!b.rows) continue;
             const data = {};
             for (const c of cols) {

@@ -274,7 +274,7 @@ export async function readCells(tree, inp, { scratch = null, budgetBytes, log = 
     if (tab.cell_area) { const a = tab.cell_area[h]; if (a === a) area.push(a); }
   }
   log(`[xenium] cells: ${n} in the matrix, ${ids.length} in ${baseOf(inp.cells)}, ${ok} matched; ${genes.length} genes (${nControl} control features left out), nnz ${matrix.nnz}  (${Math.round((Date.now() - t0) / 1000)}s)`);
-  if (n - ok) log(`[xenium]   WARNING ${n - ok} matrix cells have no centroid: no position`);
+  if (n - ok) log(`[xenium]   WARNING ${n - ok} cells have no position in the cells file, so they are left off the map`);
   // np.nanmedian(area) when any area is finite (+-inf count as values, NaN does not)
   const anyFinite = area.some((a) => Number.isFinite(a));
   const med = anyFinite ? median(Float64Array.from(area)) : null;

@@ -70,7 +70,8 @@ async function planVisium(ctx) {
   const imagePath = o.image || cand.args.image;
   if (!imagePath) throw new FileProblem("The big microscope image (.tif) you gave Space Ranger is not here. Click 'Add more files...' and choose it.");
   const outs = cand.args.outs ?? '';
-  if (tree.list().some((i) => i.type === 'tgz' && !i.expanded && i.path.startsWith(outs ? outs + '/' : ''))) {
+  // the download itself may be the outs (Visium_HD_*_binned_outputs.tar.gz): its path equals outs
+  if (tree.list().some((i) => i.type === 'tgz' && !i.expanded && (i.path === outs || i.path.startsWith(outs ? outs + '/' : '')))) {
     const { expandVisiumArchives } = await import('../formats/visium.js');
     await expandVisiumArchives(tree, { bins: o.bins, log, signal: ctx.signal,
       onProgress: (p) => ctx.progress?.({ step: 'read', done: p.compressed, total: p.total }) });
