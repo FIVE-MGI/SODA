@@ -99,7 +99,9 @@ Add one with `--geojson "Cortex regions=path/to/regions.geojson"` when you prepa
 - `--crop` and `--flip` are **not** applied to overlays: give them in the cropped / flipped frame.
 - Name each region in QuPath's `classification.name`, or a `name` / `label` / `region` / `id` property.
 
-## Try it in 5 minutes
+<a id="try-it-in-5-minutes"></a>
+
+## Run the public examples from your own copy of the code
 
 This opens the public examples in your own copy of the code. You do not need it to share your data.
 

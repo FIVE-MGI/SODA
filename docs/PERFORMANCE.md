@@ -1,14 +1,12 @@
 # Performance: how long preparing and opening take
 
 These are measurements from one workstation, not guarantees. They show the order of magnitude to
-expect and how to measure your own setup with the same scripts. The full tables, every
-repetition and the exact conditions are in the benchmark report kept with the raw results
-(outside the repository).
+expect and how to measure your own setup with the same scripts.
 
 ## The machine
 
 - CPU: Intel Core i7-13700KF. **All runs used only its 8 efficiency cores** (logical CPUs
-  16-23, `start /affinity FF0000` on Windows); the performance cores were not used.
+  16-23, `start /affinity FF0000` on Windows), so every run had the same cores; the performance cores were not used.
 - 32 GB RAM, Windows 11, Python 3.13 (NumPy 2.5), Chromium 141 (Playwright 1.56, headless, real GPU
   through ANGLE/Direct3D 11: NVIDIA RTX 3070 Ti).
 - Raw data and the prepare cache on network shares (SMB). Exports were written to the network
@@ -82,7 +80,7 @@ Above 20,000 bins the default is fast mode (a 10,000-bin sample; see REFERENCE.m
 ## What was not measured
 
 - Visium HD's 2 µm layer.
-- Real hosting over the internet. Only deck.gl came from its CDN, and the data came from a local server.
+- Real hosting over the internet: the page and the data came from a local server.
 - Browsers other than Chromium, and phones.
 
 ## Measure your own

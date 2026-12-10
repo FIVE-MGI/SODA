@@ -1,6 +1,7 @@
 # Reproducing the paper's numbers and figures
 
-This page says how to rebuild what the SODA paper reports, with the version of SODA it describes
+This page says how to rebuild what the SODA paper (manuscript in preparation; the tables and
+figures named below are in it) reports, with the version of SODA it describes
 (0.12.2, see [CHANGELOG.md](CHANGELOG.md)). The times in Supplementary Table 2 were taken with
 0.12.0. 0.12.1 adds the Prepare tab's reading of older Xenium output, which the `xenium_pub`
 row needed; 0.12.2 only changes how Prepare handles damaged or packed input (a cut-short file,
@@ -97,7 +98,7 @@ https://fivestore.blob.core.windows.net/soda/examples/
 ```
 
 Open them on the shared page, or from your own copy as in
-[Try it in 5 minutes](docs/REFERENCE.md#try-it-in-5-minutes) in docs/REFERENCE.md, with
+[Run the public examples from your own copy of the code](docs/REFERENCE.md#run-the-public-examples-from-your-own-copy-of-the-code) in docs/REFERENCE.md, with
 `index.html?data=https://fivestore.blob.core.windows.net/soda/examples/`. The tests open these
 exports (sections [6](#6-the-smoke-test) and [7](#7-the-browser-tests)).
 

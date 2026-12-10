@@ -8,7 +8,8 @@ exact numbers. What each instrument needs is the same either way.
 Run the commands from the `soda` folder with the environment active
 ([ADVANCED.md, Install](ADVANCED.md#install-once-about-15-minutes);
 [The command line](ADVANCED.md#the-command-line)). Each command is one line; paste it as is.
-Forward slashes in paths work on Windows too. **Unzip a zipped output into a folder first.**
+Forward slashes in paths work on Windows too. **For these commands, unzip a zipped output into a folder first** (the Prepare tab takes a
+`.zip` as it is).
 
 ## Prepare in the browser (the Prepare tab)
 
