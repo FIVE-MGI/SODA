@@ -203,6 +203,28 @@
     });
   }
 
+  // + (or Shift) while drawing on the tissue: the new outline joins a shape already drawn, so one shape (one region,
+  // one group in the volcano, the plots and Run UMAP) can be several outlines. The shape keeps them as a union recipe,
+  // so its bins are found again on another layer, and Save JSON, links and GeoJSON keep all its outlines.
+  function join(s, pts) {
+    const own = s.def || (s.pts && s.pts.length >= 3 && !s.rows ? { pts: s.pts } : s.rows ? { rows: s.rows, layer: s.layer } : null);
+    const add = { pts };
+    s.def = !own ? add : own.op === "union" ? { op: "union", parts: [...own.parts, add] } : { op: "union", parts: [own, add] };
+    s.pts = []; s.kind = "rows"; s.rows = EMPTY; s.layer = PENDING; s.home = null; s.away = null;
+  }
+  // the outlines of a shape joined from several (join): polygons [[outer ring, hole, ...], ...]; null for any other shape
+  function outlines(s) {
+    if (!s || !s.def || s.def.op !== "union") return null;
+    const walk = (d) => {
+      if (d.pts) return [[d.pts]];
+      if (d.geo) return d.geo;
+      if (d.op !== "union") return null;
+      const ps = d.parts.map(walk);
+      return ps.every(Boolean) ? ps.flat() : null;
+    };
+    return walk(s.def);
+  }
+
   // the operations a recipe may hold (combined shapes made before 0.10.0: read, never made here any more)
   const OPS = { union: true, inter: true, sub: true };
   function tickedShapes() { const l = L(); return l ? l.shapes.filter((s) => picked.has(s.id)) : []; }
@@ -251,8 +273,9 @@
     for (const s of scope()) {
       const props = { objectType: "annotation", name: s.name, shape_type: s.kind === "circle" ? "circle" : s.kind === "box" ? "rectangle" : s.kind === "free" ? "freehand" : s.def && s.def.geo ? "polygon" : "bins",
                       microns_per_pixel: um || null, dataset: S.dsId, color: hexRgb(s.hex) };
-      let geometry;
-      if (s.def && s.def.geo) geometry = { type: "MultiPolygon", coordinates: s.def.geo.map((rings) => rings.map(closed)) };
+      let geometry, joined = outlines(s);
+      if (joined) { geometry = { type: "MultiPolygon", coordinates: joined.map((rings) => rings.map(closed)) }; props.shape_type = "polygon"; }
+      else if (s.def && s.def.geo) geometry = { type: "MultiPolygon", coordinates: s.def.geo.map((rings) => rings.map(closed)) };
       else if (!s.rows && s.pts && s.pts.length >= 3) geometry = { type: "Polygon", coordinates: [closed(s.pts)] };
       else {
         if (!s.rows || !s.rows.length || !l.pos) { skipped.push(s.name); continue; }
@@ -463,7 +486,7 @@
   window.SodaShapes = {
     init(a) { api = a; buildDom(); refresh(); },
     refresh() { if (api) refresh(); },
-    remap, saveDef, restore,
+    remap, saveDef, restore, join, outlines,
     // for tests from the console
     _pick(ids) { picked.clear(); ids.forEach((i) => picked.add(i)); sig = ""; refresh(); },
     _geojson: () => geoJson().gj,

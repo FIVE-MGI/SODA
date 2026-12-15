@@ -2247,8 +2247,12 @@
     $("drawAdd").classList.toggle("on", drawAdd); $("drawAdd").setAttribute("aria-pressed", String(drawAdd));
   }
   // a shape drawn on the tissue: pts in image pixels
-  function lassoAddShape(kind, pts) {
-    const L = S.lasso, id = L.next++;
+  // add: + (or Shift) was on: the outline joins the picked shape (else the last one) instead of starting a new one
+  function lassoAddShape(kind, pts, add) {
+    const L = S.lasso;
+    const to = add && window.SodaShapes && L.shapes.length ? L.shapes[L.selShape !== null && L.shapes[L.selShape] ? L.selShape : L.shapes.length - 1] : null;
+    if (to) { window.SodaShapes.join(to, pts); lassoShapesChanged(); requestRender(); return; }
+    const id = L.next++;
     L.shapes.push({ id, name: `Shape ${id}`, kind, pts, hex: LASSO_COLORS[(id - 1) % LASSO_COLORS.length], bins: 0, shared: 0, lost: 0 });
     lassoShapesChanged();
     requestRender();
@@ -2457,10 +2461,16 @@
         lineWidthUnits: "pixels", getLineWidth: 2.5, getLineColor: [255, 255, 255, 255], parameters: NORMAL,
       }));
     }
-    const polys = L.shapes.map((s, i) => ({ s, i })).filter((d) => d.s.pts.length >= 3);   // selection shapes have no outline
-    if (L.drawing) polys.push({ s: { pts: L.drawing.pts, hex: "#ffffff" }, i: -1 });
+    // one entry per outline: a shape joined from several (+) has several; selection shapes have none
+    const polys = [];
+    L.shapes.forEach((s, i) => {
+      if (s.pts.length >= 3) { polys.push({ s, i, poly: s.pts }); return; }
+      const joined = window.SodaShapes && window.SodaShapes.outlines(s);
+      if (joined) for (const rings of joined) polys.push({ s, i, poly: rings });
+    });
+    if (L.drawing) polys.push({ s: { hex: "#ffffff" }, i: -1, poly: L.drawing.pts });
     out.push(new PolygonLayer({
-      id: "lasso-shapes", data: polys, getPolygon: (d) => d.s.pts,
+      id: "lasso-shapes", data: polys, getPolygon: (d) => d.poly,
       getLineColor: (d) => [...lassoRgb(d.s), 255],
       getFillColor: (d) => [...lassoRgb(d.s), d.i >= 0 && d.i === L.selShape ? 45 : 0],
       lineWidthUnits: "pixels", getLineWidth: (d) => (d.i >= 0 && d.i === L.selShape ? 3.5 : 2),
@@ -4164,7 +4174,7 @@
       if (x1 - x0 < 4 && y1 - y0 < 4) return;                    // a click, not a drawing
       const space = vp.id === "uside" || inUmap() ? "umap" : "tissue";
       const world = pts.map((p) => vp.unproject([p[0] - vp.x, p[1] - vp.y]).slice(0, 2));
-      if (space === "tissue" && S.lasso && S.lasso.ok) lassoAddShape(kind, world);
+      if (space === "tissue" && S.lasso && S.lasso.ok) lassoAddShape(kind, world, add);
       else if (S.umap) umapSelect(world, add, space);
     };
     pad.addEventListener("pointerup", finish);
