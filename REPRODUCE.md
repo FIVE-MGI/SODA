@@ -122,9 +122,7 @@ folder). With `--raw-data <folder>` (or `SODA_RAW_DATA`), the raw files laid out
 without it that part prints SKIPPED. It ends with
 **SMOKE TEST PASSED: N checks**.
 
-- `--root <dir>` sets the folder it writes to (default: `soda-smoke` in the temp folder);
-  `--reuse` keeps earlier outputs; `--checks-only` runs no commands and only checks the
-  outputs already there.
+- `--root <dir>` sets the folder it writes to (default: `soda-smoke` in the temp folder).
 - The log is `smoke_test.log`, the summary `smoke_test_summary.json`, in that folder.
 - Exit code 0: every check passed. 1: a check failed. 2: a command failed.
 - Without the clustering packages the UMAP checks are skipped, and it says so.

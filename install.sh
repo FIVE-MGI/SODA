@@ -24,8 +24,8 @@
 #   --venv <folder>   make the environment here instead of soda-env (or set VENV=<folder>)
 #
 # The lock file covers macOS 12+ on Apple Silicon (M1 and newer) and Linux on x86_64 (glibc
-# 2.28+). Not yet run on a Mac by us. Intel Macs
-# and Linux on ARM are not covered: there, use the manual install in the README.
+# 2.28+). macOS: not tested by the authors. Intel Macs and Linux on ARM are not covered:
+# there, use the manual install in REPRODUCE.md (section 2).
 
 set -u
 
@@ -170,7 +170,7 @@ echo
 echo "Next, from the repository folder, turn the environment on in your window:"
 echo "  source $rel/bin/activate"
 echo
-echo "Then open the public examples (README, 'Try it in 5 minutes', step 2):"
+echo "Then open the public examples:"
 echo "  python -m http.server 8766 --directory web/SpatialViewer"
 echo "  and in Chrome: http://localhost:8766/index.html?data=https://fivestore.blob.core.windows.net/soda/examples/"
 echo "For your own data: notebooks/SODA_pipeline.ipynb, or docs/PREPARING_DATA.md."

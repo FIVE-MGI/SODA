@@ -198,13 +198,8 @@ function isoLocalSeconds(d = new Date()) {
  * { id, label, kind, pixelSizeUm, created, expr: [], overlays: [], image: {...}, static: true, tileFormat }
  * meta: { created?, expr?, overlays? }   created: ISO local time, seconds (default now)
  *
- * TODO(extra layers): SODA's export_static also writes, for akoya / tiff, the protein grid layer
- * (protgrid.write_grid_layer: marker means per 16 um square, qc.json, umap/, cell types) and puts
- * its manifest entry LAST in `expr` (export.py: sm["expr"] = [... not grid ...] + [grid_layer]);
- * a lab's own cells (protcells) and overlays likewise. The user wants all of it produced by this
- * tool eventually. Hook: a later module computes those layers (e.g. a per-square accumulator fed
- * by the level-0 tile-rows of runCascade) and passes their manifest entries in meta.expr /
- * meta.overlays, in export.py's order (grid layer last). Not implemented yet, so a default
+ * Not done here: SODA's export_static also writes, for akoya / tiff, the protein grid layer
+ * (protgrid.write_grid_layer), a lab's own cells (protcells) and overlays. So a default
  * `export.py` run has one more expr layer than this manifest (compare with grid_um=0).
  */
 export function assembleManifest(plan, results, meta = {}) {

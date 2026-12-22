@@ -12,12 +12,6 @@ export async function opfsDir(name, { reset = false } = {}) {
   return root.getDirectoryHandle(name, { create: true });
 }
 
-export async function opfsRemove(name) {
-  const root = await opfsRoot();
-  try { await root.removeEntry(name, { recursive: true }); return true; }
-  catch (e) { if (e.name === 'NotFoundError') return false; throw e; }
-}
-
 export class OpfsSink extends FsAccessSink {
   // handle: a directory handle inside OPFS (use opfsDir()). opts.sync: see FsAccessSink (workers only).
   constructor(handle, opts = {}) { super(handle, opts); }

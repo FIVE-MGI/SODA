@@ -890,18 +890,6 @@ export async function precheck(a, log = () => {}) {
   return a;
 }
 
-/** The files of a SAW `outs` folder (names as SAW writes them). tree = [{ path, size, source }]. */
-export function findStereoseqInputs(tree) {
-  const byName = (rx) => { const e = tree.filter((t) => rx.test(t.path.split('/').pop())).sort((a, b) => a.path.length - b.path.length || (a.path < b.path ? -1 : 1)); return e.length ? e[0] : null; };
-  return {
-    image: byName(/_regist\.tiff?$/i),
-    gef: byName(/\.tissue\.gef$/i) || byName(/\.raw\.gef$/i) || byName(/^(?!.*cellbin).*\.gef$/i),
-    cellbin: byName(/\.cellbin\.gef$/i),
-    gem: byName(/\.gem(\.gz)?$/i),
-    tissueMask: byName(/_tissue_cut\.tiff?$/i),
-  };
-}
-
 /**
  * stereoseq.build: everything after the image pyramid. args (all optional except imageSize):
  *   { gef, gem, cellbin, tissueMask (ByteSources), imageSize: [W, H], imageChannels, imageName, bins = '20,50,100',

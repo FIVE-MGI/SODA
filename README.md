@@ -51,9 +51,9 @@ Manuscript in preparation. Until it is published, please cite this repository: G
 
 SODA is free software under the GNU Affero General Public License, version 3 or later
 (AGPL-3.0-or-later): see [LICENSE](LICENSE). Copyright (C) 2026 Washington University.
-The Prepare tab (`web/SpatialViewer/prepare/`) includes third-party code under its own
-licences (h5wasm, hyparquet, fzstd, OpenJPEG); the list is
-[NOTICES.md](web/SpatialViewer/prepare/src/vendor/NOTICES.md).
+SODA includes third-party code under its own licences: deck.gl and umap-js
+([NOTICES.md](web/SpatialViewer/vendor/NOTICES.md)), and in the Prepare tab h5wasm, hyparquet,
+fzstd and OpenJPEG ([NOTICES.md](web/SpatialViewer/prepare/src/vendor/NOTICES.md)).
 
 In short: you may use, change and share SODA, including for commercial work. If you share
 a changed version, or run a changed version as a website that other people use, you must

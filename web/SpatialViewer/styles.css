@@ -57,11 +57,8 @@ a.linkish { text-decoration: none; }
 .modal h2 { margin: 0 0 6px; font-size: 19px; }
 .modal h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
   margin: 20px 0 6px; }
-.modal .lede { color: var(--text); font-size: 14px; margin: 0 0 4px; }
 .modal ul { margin: 6px 0; padding-left: 18px; }
 .modal li { margin: 6px 0; }
-.modal .contact { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line);
-  color: var(--muted); font-size: 11px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 14px; }
 .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
 .card h3 { margin: 8px 0 4px; font-size: 12px; color: var(--text); text-transform: none; letter-spacing: 0; }

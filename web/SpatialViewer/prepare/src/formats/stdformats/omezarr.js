@@ -4,7 +4,7 @@
 //   P.source, P.colors, P.pixelSizeUm, P.block; P.finish() -> { layers: [] } (the image only)
 //
 // SODA's export adds the protein grid layer (protgrid.py) for omezarr as for tiff; that layer is not built here
-// (the reference runs with --grid-um 0, see src/pyramid/index.js TODO(extra layers)).
+// (the reference runs with --grid-um 0, see assembleManifest in src/pyramid/index.js).
 
 import { openImage } from './ngff.js';
 import { Plan } from './common.js';

@@ -726,7 +726,7 @@ def check_threadcap(c: Checker, log_path: Path):
         c.ok(d["env"]["OMP_NUM_THREADS"] == "5" and d["env"]["OPENBLAS_NUM_THREADS"] == str(d["cap"]),
              f"threadcap: a variable the user set is kept, the others get the cap: {d['env']}")
     log_txt = log_path.read_text(encoding="utf-8", errors="ignore") if log_path.exists() else ""
-    if "prepare.py export" in log_txt:             # no export in the log: --checks-only on a tree made earlier
+    if "prepare.py export" in log_txt:             # no export in the log: checks of exports made earlier (--exports)
         c.ok(bool(re.search(r"\[export\] \d+ BLAS/OpenMP threads", log_txt)),
              "threadcap: the export log says how many BLAS/OpenMP threads it used")
 

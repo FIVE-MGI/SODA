@@ -67,10 +67,6 @@ def _child(folder, name: str):
     return find_name(folder, name) or Path(folder) / name
 
 
-def _exists(p) -> bool:
-    return p is not None and p.exists()
-
-
 def _is_dir(p) -> bool:
     return p is not None and p.is_dir()
 

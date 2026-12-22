@@ -5783,7 +5783,7 @@
           status(e instanceof SyntaxError
             ? `datasets.json in ${DATA.root} is damaged or not JSON (an empty file, or a sign-in page). Save it again.`
             : /^404 /.test(e.message)
-            ? `No datasets.json in ${DATA.root}. SODA's Prepare tab writes it when "Also add it to the list of datasets" is ticked (with Python: run catalog.py on the export folder); upload it next to the dataset folders. Or link to one dataset's own folder, or check the link.`
+            ? `No datasets.json in ${DATA.root}. Upload the whole folder the Prepare tab saved to (it holds datasets.json; with Python, run catalog.py on the export folder first), or link to one dataset's own folder, or check the link.`
             : /^40[13] /.test(e.message)
             ? `${DATA.root} is not readable (${e.message.slice(0, 3)}). The folder must allow public reading, or the link must carry a read pass.`
             : `Could not reach ${DATA.root}. Check the link. If it is right, the storage must allow this page to read it (a CORS rule: docs/SHARE_YOUR_DATA.md, Step 5).`, true);

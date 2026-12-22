@@ -639,7 +639,7 @@ file and reload the page. Start with `index.html` (every control) and `viewer.js
 
 - Do not edit `web/SpatialViewer/prepare/`: it is generated (`prepare/SOURCE.json`).
 - When you change a file, change the `?v=...` after its name in `index.html`.
-- A library from a site other than `cdn.jsdelivr.net` needs the Content-Security-Policy line in `index.html` changed.
+- Libraries are bundled in `web/SpatialViewer/vendor/`; the page loads no code from other sites.
 - Test: `python tests/smoke_test.py` ([REPRODUCE.md, section 6](../REPRODUCE.md#6-the-smoke-test)).
 
 ## 8. Many datasets at once, without the notebook

@@ -7,10 +7,6 @@ export const F = Math.fround;
 const _f32 = new Float32Array(1);
 const _u32 = new Uint32Array(_f32.buffer);
 
-/** float32 bit pattern of v (v is rounded to float32 first). */
-export function f32bits(v) { _f32[0] = v; return _u32[0]; }
-export function f32fromBits(b) { _u32[0] = b >>> 0; return _f32[0]; }
-
 /** Correctly rounded float32 fused multiply-add of float32 inputs (what _mm256_fmadd_ps computes). */
 export function fma32(a, b, c) {
   const p = a * b;              // exact: 24 x 24 bits fit in a double
