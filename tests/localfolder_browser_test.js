@@ -296,7 +296,9 @@ async function runBrowser(B) {
 
     // ---- handle: a directory handle (OPFS), opened through SodaLocal.open, and again after a reload
     page = await fresh();
-    const made = await page.evaluate(async () => {
+    // try/catch: headless WebKit on macOS can refuse to write the test folder into OPFS ("unknown transient reason");
+    // Safari has no folder picker, so its users never open a folder handle: SKIPPED there, as without OPFS.
+    const made = await page.evaluate(async () => { try {
       if (!navigator.storage || !navigator.storage.getDirectory) return "no OPFS";
       const root = await navigator.storage.getDirectory();
       try { await root.removeEntry("soda_test", { recursive: true }); } catch (e) { /* none */ }
@@ -310,7 +312,7 @@ async function runBrowser(B) {
         const w = await fh.createWritable(); await w.write(await (await fetch(`/__fixture/${rel}`)).blob()); await w.close();
       }
       return "ok";
-    });
+    } catch (e) { return `writing the test folder failed: ${e.message}`; } });
     if (made !== "ok") console.log(`  SKIPPED ${B}: handle (${made} in this browser)`);
     else {
       await page.evaluate(async () => { const r = await navigator.storage.getDirectory(); return window.SodaLocal.open(await r.getDirectoryHandle("soda_test")); });

@@ -710,13 +710,15 @@ def check_threadcap(c: Checker, log_path: Path):
         c.ok(not d["numpyBeforeCap"], "threadcap: importing threadcap does not load numpy")
         c.eq(d["cap"], want, "threadcap: default cap = min(8, usable CPUs)")
         c.ok(all(d["env"][v] == str(want) for v in names), f"threadcap: every thread variable set to {want}: {d['env']}")
-        if d["pools"] is not None:
+        if d["pools"] == [] and sys.platform == "darwin":
+            print("    macOS: numpy uses Apple Accelerate, which shows no thread pool to check (VECLIB_MAXIMUM_THREADS is set above)")
+        elif d["pools"] is not None:
             c.ok(d["pools"] and max(d["pools"]) <= want, f"threadcap: loaded BLAS pools within the cap {want}: {d['pools']}")
         print(f"    default: {d['describe']}, pools {d['pools']}")
     d = probe({threadcap.ENV: "3"})
     if c.ok(d is not None, "threadcap: probe ran (SODA_THREADS=3)"):
         c.ok(d["cap"] == 3 and all(d["env"][v] == "3" for v in names), f"threadcap: SODA_THREADS=3 sets every variable to 3: {d['env']}")
-        if d["pools"] is not None:
+        if d["pools"]:
             c.ok(max(d["pools"]) <= 3, f"threadcap: SODA_THREADS=3 caps the loaded pools: {d['pools']}")
     d = probe({threadcap.ENV: "3", "OMP_NUM_THREADS": "6"}, "export", "--threads", "2")
     if c.ok(d is not None, "threadcap: probe ran (--threads 2)"):
