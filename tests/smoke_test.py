@@ -756,8 +756,11 @@ def check_threadcap(c: Checker, log_path: Path):
         a = sectionumap._pca(X, 30)                   # as the export calls it
     finally:
         sectionumap._pca_uncapped = plain
-    c.ok(bool(seen) and seen[0] and max(seen[0]) <= sectionumap.PCA_THREADS,
-         f"threadcap: the PCA runs on {sectionumap.PCA_THREADS} BLAS thread(s): pools inside it {seen[:1]}")
+    if seen == [[]] and sys.platform == "darwin":
+        print("    macOS: Apple Accelerate shows no thread pool, so the PCA's thread count is not checked here")
+    else:
+        c.ok(bool(seen) and seen[0] and max(seen[0]) <= sectionumap.PCA_THREADS,
+             f"threadcap: the PCA runs on {sectionumap.PCA_THREADS} BLAS thread(s): pools inside it {seen[:1]}")
     after = [p["num_threads"] for p in threadpool_info()]
     c.eq(after, before, "threadcap: the pools are as they were once the PCA is done")
     b = plain(X, 30)                                  # on all of this process's threads
