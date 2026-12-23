@@ -765,9 +765,10 @@ def check_threadcap(c: Checker, log_path: Path):
     c.eq(after, before, "threadcap: the pools are as they were once the PCA is done")
     b = plain(X, 30)                                  # on all of this process's threads
     diff = float(np.abs(a - b).max())
+    nb = max(before) if before else "all"            # Apple Accelerate (macOS) shows no pool
     c.ok(a.shape == (4000, 30) and diff <= 1e-4 * float(np.abs(a).max()),
-         f"threadcap: PCA on {sectionumap.PCA_THREADS} thread(s) and on {max(before)} agree (max abs difference {diff:.3g})")
-    print(f"    PCA on {sectionumap.PCA_THREADS} thread(s) vs {max(before)}: max abs difference {diff:.3g}"
+         f"threadcap: PCA on {sectionumap.PCA_THREADS} thread(s) and on {nb} agree (max abs difference {diff:.3g})")
+    print(f"    PCA on {sectionumap.PCA_THREADS} thread(s) vs {nb}: max abs difference {diff:.3g}"
           + (" (bit-identical)" if np.array_equal(a, b) else ""))
 
 
