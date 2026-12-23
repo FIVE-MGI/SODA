@@ -175,8 +175,9 @@ const tilesDone = (page, ms = 60000) => page.evaluate(async (ms) => {
   }
   return -1;
 }, ms);
-// look() again until the map has drawn something (a tile can be decoded a frame before it is drawn)
-async function lookDrawn(page, min, ms = 15000) {
+// look() again until the map has drawn something (a tile can be decoded a frame before it is drawn; a slow
+// runner's Edge has taken more than 15 s)
+async function lookDrawn(page, min, ms = 45000) {
   const t0 = Date.now();
   let r = await look(page);
   while (!(r.lit > min) && Date.now() - t0 < ms) { await page.waitForTimeout(300); r = await look(page); }
@@ -465,12 +466,13 @@ async function walk(browser, eng, urls) {
         await ev((v) => window.__spatialViewer.umapSetView(v), v);
         // asked once: a view asked for during a flight is kept (U.wantView) and applied when the flight ends, so wait
         // for the flight, and the one it queued, to end on this view (a slow runner takes a while to load the UMAP)
-        const ok = await until(P, (v) => { const U = window.__spatialViewer.state.umap;
-          return U && U.view === v && !U.anim && !U.wantView; }, v, 60000);
+        const onView = (v) => { const U = window.__spatialViewer.state.umap; return !!(U && U.view === v && !U.anim && !U.wantView); };
+        let ok = await until(P, onView, v, 60000);
         await settled(P); await P.waitForTimeout(600);
+        if (!ok) ok = await ev(onView, v);   // a slow software renderer: on the view by now
         const r = await look(P);
         const why = ok ? null : await ev(() => { const U = window.__spatialViewer.state.umap, s = document.getElementById("status");
-          return { view: U && U.view, anim: U && U.anim, status: s && !s.hidden ? s.textContent.slice(0, 120) : "" }; });
+          return { view: U && U.view, anim: U && U.anim, wantView: U && U.wantView, status: s && !s.hidden ? s.textContent.slice(0, 120) : "" }; });
         t.ok(ok && r.lit > 0.002, `view ${v} (lit ${r.lit.toFixed(3)})${why ? " " + JSON.stringify(why) : ""}`, "Tissue / UMAP / Side by side");
         await t.shot(`walk_view_${v}`);
       }
@@ -507,12 +509,14 @@ async function walk(browser, eng, urls) {
       await P.waitForTimeout(600);
       await t.shot("walk_lasso_umap");
       // Save JSON / Save CSV: <a download> of a Blob
-      const j = await download(t, () => ev(() => document.getElementById("lassoSaveJson").click()), 20000);
+      // no short time limit: a slow runner's Edge has taken more than 20 s to save it (and its download then came
+      // during the CSV's wait)
+      const j = await download(t, () => ev(() => document.getElementById("lassoSaveJson").click()));
       let parsed = null; try { parsed = j && j.buf ? JSON.parse(j.buf.toString("utf-8")) : null; } catch (e) { /* not JSON */ }
       t.ok(parsed && Array.isArray(parsed.shapes) && parsed.shapes.length === 2, `Save JSON downloaded ${j ? j.name : "nothing"} (${parsed ? parsed.shapes.length : 0} shapes)`, "Save JSON / CSV (download)");
-      const c = await download(t, () => ev(() => document.getElementById("lassoSaveCsv").click()), 20000);
+      const c = await download(t, () => ev(() => document.getElementById("lassoSaveCsv").click()));
       const lines = c && c.buf ? c.buf.toString("utf-8").trim().split("\n").length : 0;
-      t.ok(lines > 20, `Save CSV downloaded ${c ? c.name : "nothing"} (${lines} lines)`, "Save JSON / CSV (download)");
+      t.ok(lines > 20 && /\.csv$/.test(c.name), `Save CSV downloaded ${c ? c.name : "nothing"} (${lines} lines)`, "Save JSON / CSV (download)");
     });
 
     // volcano: two groups, its worker, the plot and its PNG (an SVG drawn on a canvas)
